@@ -17,11 +17,21 @@ Node.js / Express + MongoDB backend for KuriConnect.
 - Append-only `auth_audit_logs` collection (`src/models/AuthAuditLog.js`).
 - Super Admin bootstrap script: `npm run seed:admin`.
 
+## Phase 2 Implemented (MongoDB Database Design)
+- Mongoose models & partial unique indexes (`src/models/index.js`):
+  - `JurisdictionRule`, `SchemeTemplate`, `Scheme` (enforces `COMPLIANCE_GATE_BLOCKED` invariant on `liveOperationsEnabled`), `ComplianceCheck`
+  - `Member` (unique `(schemeId, memberNumber)`), `Installment`, `Auction`
+  - `DrawSession` (anti-respin partial unique index on `(schemeId, cycleNumber)` for `INITIALIZED`/`FINALIZED` + hard immutability guards + controlled Super Admin cancellation transition)
+  - `DrawAuditLog` (append-only hash-chained audit trail), `DrawCancellationRequest`
+- `Decimal128` currency precision helpers (`src/utils/decimal.js`).
+- Reference data & index seed script: `npm run seed:db`.
+
 ## Quick Start
 ```bash
 cp .env.example .env
 npm install
 npm run seed:admin
+npm run seed:db
 npm run dev
 ```
 
