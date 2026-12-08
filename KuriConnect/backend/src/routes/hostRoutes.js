@@ -1,0 +1,152 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import {
+  AUCTION_TIEBREAK_MODES,
+  PRIZE_FORMULAS,
+  ROLES,
+  SCHEME_MODES,
+  SCHEME_STATUS,
+} from '../config/constants.js';
+import * as hostController from '../controllers/hostController.js';
+import { authenticateJWT, requireRole, requireVerifiedHost } from '../middleware/auth.js';
+import { validateRequest } from '../middleware/validate.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
+
+const router = Router();
+const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid MongoDB ObjectId');
+
+// Strictly for verified CHITTY_HOST accounts (no member app access)
+router.use(authenticateJWT, requireRole(ROLES.CHITTY_HOST), requireVerifiedHost);
+
+router.get('/overview', asyncHandler(hostController.getOverview));
+router.get('/reference-data', asyncHandler(hostController.getReferenceData));
+
+router.get(
+  '/schemes',
+  validateRequest({
+    query: z.object({
+      status: z.enum(Object.values(SCHEME_STATUS)).optional(),
+      mode: z.enum(Object.values(SCHEME_MODES)).optional(),
+    }),
+  }),
+  asyncHandler(hostController.listSchemes)
+);
+
+router.post(
+  '/schemes',
+  validateRequest({
+    body: z.object({
+      schemeCode: z.string().trim().min(3).max(40),
+      title: z.string().trim().min(3).max(160),
+      description: z.string().trim().max(1000).optional(),
+      mode: z.enum(Object.values(SCHEME_MODES)),
+      jurisdiction: z.string().trim().min(2).max(20),
+      totalValue: z.coerce.number().positive(),
+      memberCapacity: z.coerce.number().int().min(2).max(500),
+      totalCycles: z.coerce.number().int().min(1).max(500).optional(),
+      installmentAmount: z.coerce.number().positive().optional(),
+      commissionPercent: z.coerce.number().min(0).max(20).default(5),
+      templateId: objectIdSchema.optional(),
+      rules: z
+        .object({
+          allowDuplicateWinners: z.boolean().optional(),
+          minPaidInstallmentsForEligibility: z.coerce.number().int().min(0).optional(),
+          requireZeroArrears: z.boolean().optional(),
+          graceCycles: z.coerce.number().int().min(0).optional(),
+          prizeCalculationFormula: z.enum(Object.values(PRIZE_FORMULAS)).optional(),
+          minAuctionDiscountPercent: z.coerce.number().min(0).max(100).optional(),
+          maxAuctionDiscountPercent: z.coerce.number().min(0).max(100).optional(),
+          auctionTieBreakMode: z.enum(Object.values(AUCTION_TIEBREAK_MODES)).optional(),
+          agreementTextSnapshot: z.string().trim().max(2000).optional(),
+        })
+        .optional(),
+    }),
+  }),
+  asyncHandler(hostController.createScheme)
+);
+
+router.post(
+  '/schemes/:schemeId/submit-compliance',
+  validateRequest({ params: z.object({ schemeId: objectIdSchema }) }),
+  asyncHandler(hostController.submitCompliance)
+);
+
+router.get(
+  '/schemes/:schemeId/members',
+  validateRequest({ params: z.object({ schemeId: objectIdSchema }) }),
+  asyncHandler(hostController.listMembers)
+);
+
+router.post(
+  '/schemes/:schemeId/members',
+  validateRequest({
+    params: z.object({ schemeId: objectIdSchema }),
+    body: z.object({
+      memberNumber: z.string().trim().min(1).max(30),
+      fullName: z.string().trim().min(2).max(120),
+      phone: z.string().trim().min(7).max(20),
+      kycReference: z.string().trim().max(100).optional(),
+    }),
+  }),
+  asyncHandler(hostController.addMember)
+);
+
+router.get(
+  '/schemes/:schemeId/installments',
+  validateRequest({
+    params: z.object({ schemeId: objectIdSchema }),
+    query: z.object({ cycle: z.coerce.number().int().min(1).optional() }),
+  }),
+  asyncHandler(hostController.listInstallments)
+);
+
+router.post(
+  '/schemes/:schemeId/installments/record',
+  validateRequest({
+    params: z.object({ schemeId: objectIdSchema }),
+    body: z.object({
+      memberId: objectIdSchema,
+      cycleNumber: z.coerce.number().int().min(1),
+      amountPaid: z.coerce.number().min(0),
+      receiptReference: z.string().trim().max(100).optional(),
+    }),
+  }),
+  asyncHandler(hostController.recordInstallment)
+);
+
+router.get(
+  '/schemes/:schemeId/auctions',
+  validateRequest({ params: z.object({ schemeId: objectIdSchema }) }),
+  asyncHandler(hostController.listAuctions)
+);
+
+router.post(
+  '/schemes/:schemeId/auctions/open',
+  validateRequest({
+    params: z.object({ schemeId: objectIdSchema }),
+    body: z.object({ cycleNumber: z.coerce.number().int().min(1) }),
+  }),
+  asyncHandler(hostController.openAuction)
+);
+
+router.post(
+  '/schemes/:schemeId/auctions/:auctionId/bid',
+  validateRequest({
+    params: z.object({ schemeId: objectIdSchema, auctionId: objectIdSchema }),
+    body: z.object({
+      memberId: objectIdSchema,
+      bidDiscountPercent: z.coerce.number().min(0).max(100),
+    }),
+  }),
+  asyncHandler(hostController.submitBid)
+);
+
+router.post(
+  '/schemes/:schemeId/auctions/:auctionId/finalize',
+  validateRequest({
+    params: z.object({ schemeId: objectIdSchema, auctionId: objectIdSchema }),
+  }),
+  asyncHandler(hostController.finalizeAuction)
+);
+
+export default router;

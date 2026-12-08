@@ -1,0 +1,140 @@
+import 'package:flutter/foundation.dart';
+import '../models/host_models.dart';
+import '../services/api_client.dart';
+
+class HostProvider extends ChangeNotifier {
+  final ApiClient apiClient;
+
+  HostProvider({required this.apiClient});
+
+  bool _loading = false;
+  String? _error;
+  Map<String, dynamic> _kpis = {};
+  List<SchemeModel> _schemes = [];
+  List<JurisdictionRuleModel> _jurisdictions = [];
+
+  bool get isLoading => _loading;
+  String? get error => _error;
+  Map<String, dynamic> get kpis => _kpis;
+  List<SchemeModel> get schemes => _schemes;
+  List<JurisdictionRuleModel> get jurisdictions => _jurisdictions;
+
+  Future<void> loadDashboardAndSchemes() async {
+    _loading = true;
+    _error = null;
+    notifyListeners();
+    try {
+      final results = await Future.wait([
+        apiClient.request('/host/overview'),
+        apiClient.request('/host/schemes'),
+        apiClient.request('/host/reference-data'),
+      ]);
+      _kpis = (results[0]['data']['kpis'] as Map<String, dynamic>?) ?? {};
+      final rawSchemes = (results[1]['data']['schemes'] as List<dynamic>?) ?? [];
+      _schemes = rawSchemes
+          .map((e) => SchemeModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+      final rawJurisdictions =
+          (results[2]['data']['jurisdictions'] as List<dynamic>?) ?? [];
+      _jurisdictions = rawJurisdictions
+          .map((e) => JurisdictionRuleModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (e) {
+      _error = e.toString();
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> createScheme(Map<String, dynamic> payload) async {
+    await apiClient.request('/host/schemes', method: 'POST', body: payload);
+    await loadDashboardAndSchemes();
+  }
+
+  Future<void> submitForCompliance(String schemeId) async {
+    await apiClient.request(
+      '/host/schemes/$schemeId/submit-compliance',
+      method: 'POST',
+    );
+    await loadDashboardAndSchemes();
+  }
+
+  Future<List<MemberModel>> fetchMembers(String schemeId) async {
+    final res = await apiClient.request('/host/schemes/$schemeId/members');
+    final list = (res['data']['members'] as List<dynamic>?) ?? [];
+    return list.map((e) => MemberModel.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<void> addMember(String schemeId, Map<String, dynamic> payload) async {
+    await apiClient.request(
+      '/host/schemes/$schemeId/members',
+      method: 'POST',
+      body: payload,
+    );
+  }
+
+  Future<List<InstallmentRecord>> fetchInstallments(String schemeId, int cycle) async {
+    final res = await apiClient.request(
+      '/host/schemes/$schemeId/installments?cycle=$cycle',
+    );
+    final list = (res['data']['records'] as List<dynamic>?) ?? [];
+    return list
+        .map((e) => InstallmentRecord.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> recordInstallment(
+    String schemeId, {
+    required String memberId,
+    required int cycleNumber,
+    required double amountPaid,
+  }) async {
+    await apiClient.request(
+      '/host/schemes/$schemeId/installments/record',
+      method: 'POST',
+      body: {
+        'memberId': memberId,
+        'cycleNumber': cycleNumber,
+        'amountPaid': amountPaid,
+      },
+    );
+  }
+
+  Future<List<AuctionModel>> fetchAuctions(String schemeId) async {
+    final res = await apiClient.request('/host/schemes/$schemeId/auctions');
+    final list = (res['data']['auctions'] as List<dynamic>?) ?? [];
+    return list.map((e) => AuctionModel.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<void> openAuction(String schemeId, int cycleNumber) async {
+    await apiClient.request(
+      '/host/schemes/$schemeId/auctions/open',
+      method: 'POST',
+      body: {'cycleNumber': cycleNumber},
+    );
+  }
+
+  Future<void> submitBid(
+    String schemeId,
+    String auctionId, {
+    required String memberId,
+    required double bidDiscountPercent,
+  }) async {
+    await apiClient.request(
+      '/host/schemes/$schemeId/auctions/$auctionId/bid',
+      method: 'POST',
+      body: {
+        'memberId': memberId,
+        'bidDiscountPercent': bidDiscountPercent,
+      },
+    );
+  }
+
+  Future<void> finalizeAuction(String schemeId, String auctionId) async {
+    await apiClient.request(
+      '/host/schemes/$schemeId/auctions/$auctionId/finalize',
+      method: 'POST',
+    );
+  }
+}

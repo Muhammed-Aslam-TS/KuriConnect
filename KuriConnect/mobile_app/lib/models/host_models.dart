@@ -1,0 +1,238 @@
+class HostUser {
+  final String id;
+  final String email;
+  final String phone;
+  final String fullName;
+  final String role;
+  final String status;
+  final String businessName;
+  final String jurisdiction;
+  final String kycStatus;
+
+  HostUser({
+    required this.id,
+    required this.email,
+    required this.phone,
+    required this.fullName,
+    required this.role,
+    required this.status,
+    required this.businessName,
+    required this.jurisdiction,
+    required this.kycStatus,
+  });
+
+  factory HostUser.fromJson(Map<String, dynamic> json) {
+    final profile = (json['hostProfile'] as Map<String, dynamic>?) ?? {};
+    return HostUser(
+      id: (json['_id'] ?? '').toString(),
+      email: (json['email'] ?? '').toString(),
+      phone: (json['phone'] ?? '').toString(),
+      fullName: (json['fullName'] ?? '').toString(),
+      role: (json['role'] ?? '').toString(),
+      status: (json['status'] ?? '').toString(),
+      businessName: (profile['businessName'] ?? '').toString(),
+      jurisdiction: (profile['jurisdiction'] ?? '').toString(),
+      kycStatus: (profile['kycStatus'] ?? 'PENDING').toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        '_id': id,
+        'email': email,
+        'phone': phone,
+        'fullName': fullName,
+        'role': role,
+        'status': status,
+        'hostProfile': {
+          'businessName': businessName,
+          'jurisdiction': jurisdiction,
+          'kycStatus': kycStatus,
+        },
+      };
+}
+
+class SchemeModel {
+  final String id;
+  final String schemeCode;
+  final String title;
+  final String mode;
+  final String jurisdiction;
+  final String totalValue;
+  final int memberCapacity;
+  final int totalCycles;
+  final int currentCycle;
+  final String installmentAmount;
+  final String commissionPercent;
+  final String complianceStatus;
+  final bool liveOperationsEnabled;
+  final String status;
+  final bool allowDuplicateWinners;
+  final bool requireZeroArrears;
+  final String prizeCalculationFormula;
+
+  SchemeModel({
+    required this.id,
+    required this.schemeCode,
+    required this.title,
+    required this.mode,
+    required this.jurisdiction,
+    required this.totalValue,
+    required this.memberCapacity,
+    required this.totalCycles,
+    required this.currentCycle,
+    required this.installmentAmount,
+    required this.commissionPercent,
+    required this.complianceStatus,
+    required this.liveOperationsEnabled,
+    required this.status,
+    required this.allowDuplicateWinners,
+    required this.requireZeroArrears,
+    required this.prizeCalculationFormula,
+  });
+
+  factory SchemeModel.fromJson(Map<String, dynamic> json) {
+    final rules = (json['rules'] as Map<String, dynamic>?) ?? {};
+    return SchemeModel(
+      id: (json['_id'] ?? '').toString(),
+      schemeCode: (json['schemeCode'] ?? '').toString(),
+      title: (json['title'] ?? '').toString(),
+      mode: (json['mode'] ?? 'DRAW').toString(),
+      jurisdiction: (json['jurisdiction'] ?? '').toString(),
+      totalValue: (json['totalValue'] ?? '0').toString(),
+      memberCapacity: (json['memberCapacity'] as num?)?.toInt() ?? 0,
+      totalCycles: (json['totalCycles'] as num?)?.toInt() ?? 0,
+      currentCycle: (json['currentCycle'] as num?)?.toInt() ?? 1,
+      installmentAmount: (json['installmentAmount'] ?? '0').toString(),
+      commissionPercent: (json['commissionPercent'] ?? '5.00').toString(),
+      complianceStatus: (json['complianceStatus'] ?? 'DRAFT').toString(),
+      liveOperationsEnabled: json['liveOperationsEnabled'] == true,
+      status: (json['status'] ?? 'DRAFT').toString(),
+      allowDuplicateWinners: rules['allowDuplicateWinners'] == true,
+      requireZeroArrears: rules['requireZeroArrears'] != false,
+      prizeCalculationFormula: (rules['prizeCalculationFormula'] ?? 'FIXED_POOL').toString(),
+    );
+  }
+}
+
+class MemberModel {
+  final String id;
+  final String memberNumber;
+  final String fullName;
+  final String phone;
+  final String status;
+  final bool hasWon;
+  final int? wonCycle;
+  final String? wonSource;
+
+  MemberModel({
+    required this.id,
+    required this.memberNumber,
+    required this.fullName,
+    required this.phone,
+    required this.status,
+    required this.hasWon,
+    this.wonCycle,
+    this.wonSource,
+  });
+
+  factory MemberModel.fromJson(Map<String, dynamic> json) {
+    return MemberModel(
+      id: (json['_id'] ?? '').toString(),
+      memberNumber: (json['memberNumber'] ?? '').toString(),
+      fullName: (json['fullName'] ?? '').toString(),
+      phone: (json['phone'] ?? '').toString(),
+      status: (json['status'] ?? 'ACTIVE').toString(),
+      hasWon: json['hasWon'] == true,
+      wonCycle: (json['wonCycle'] as num?)?.toInt(),
+      wonSource: json['wonSource']?.toString(),
+    );
+  }
+}
+
+class InstallmentRecord {
+  final String memberId;
+  final String memberNumber;
+  final String fullName;
+  final String paymentStatus;
+  final String amountDue;
+  final String amountPaid;
+
+  InstallmentRecord({
+    required this.memberId,
+    required this.memberNumber,
+    required this.fullName,
+    required this.paymentStatus,
+    required this.amountDue,
+    required this.amountPaid,
+  });
+
+  factory InstallmentRecord.fromJson(Map<String, dynamic> json) {
+    return InstallmentRecord(
+      memberId: (json['memberId'] ?? '').toString(),
+      memberNumber: (json['memberNumber'] ?? '').toString(),
+      fullName: (json['fullName'] ?? '').toString(),
+      paymentStatus: (json['paymentStatus'] ?? 'UNPAID').toString(),
+      amountDue: (json['amountDue'] ?? '0.00').toString(),
+      amountPaid: (json['amountPaid'] ?? '0.00').toString(),
+    );
+  }
+}
+
+class AuctionModel {
+  final String id;
+  final int cycleNumber;
+  final String status;
+  final int bidCount;
+  final String? winnerName;
+  final String? winnerNumber;
+  final String? prizeAmount;
+
+  AuctionModel({
+    required this.id,
+    required this.cycleNumber,
+    required this.status,
+    required this.bidCount,
+    this.winnerName,
+    this.winnerNumber,
+    this.prizeAmount,
+  });
+
+  factory AuctionModel.fromJson(Map<String, dynamic> json) {
+    final winner = json['winner'] as Map<String, dynamic>?;
+    final bids = json['bids'] as List<dynamic>? ?? [];
+    return AuctionModel(
+      id: (json['_id'] ?? '').toString(),
+      cycleNumber: (json['cycleNumber'] as num?)?.toInt() ?? 1,
+      status: (json['status'] ?? 'OPEN').toString(),
+      bidCount: bids.length,
+      winnerName: winner?['fullName']?.toString(),
+      winnerNumber: winner?['memberNumber']?.toString(),
+      prizeAmount: winner?['prizeAmount']?.toString(),
+    );
+  }
+}
+
+class JurisdictionRuleModel {
+  final String code;
+  final String name;
+  final List<String> permittedModes;
+  final String maxCommissionPercent;
+
+  JurisdictionRuleModel({
+    required this.code,
+    required this.name,
+    required this.permittedModes,
+    required this.maxCommissionPercent,
+  });
+
+  factory JurisdictionRuleModel.fromJson(Map<String, dynamic> json) {
+    return JurisdictionRuleModel(
+      code: (json['jurisdictionCode'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      permittedModes: ((json['permittedModes'] as List<dynamic>?) ?? [])
+          .map((e) => e.toString())
+          .toList(),
+      maxCommissionPercent: (json['maxCommissionPercent'] ?? '5.00').toString(),
+    );
+  }
+}
