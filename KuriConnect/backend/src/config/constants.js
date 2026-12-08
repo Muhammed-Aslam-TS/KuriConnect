@@ -1,0 +1,56 @@
+export const ROLES = Object.freeze({
+  SUPER_ADMIN: 'SUPER_ADMIN',
+  CHITTY_HOST: 'CHITTY_HOST',
+});
+
+export const USER_STATUS = Object.freeze({
+  ACTIVE: 'ACTIVE',
+  PENDING_APPROVAL: 'PENDING_APPROVAL',
+  SUSPENDED: 'SUSPENDED',
+});
+
+export const KYC_STATUS = Object.freeze({
+  PENDING: 'PENDING',
+  VERIFIED: 'VERIFIED',
+  REJECTED: 'REJECTED',
+});
+
+export const THEME_PREFERENCES = Object.freeze({
+  LIGHT: 'LIGHT',
+  DARK: 'DARK',
+  SYSTEM: 'SYSTEM',
+});
+
+export const AUTH_AUDIT_EVENTS = Object.freeze({
+  HOST_REGISTERED: 'HOST_REGISTERED',
+  LOGIN_SUCCESS: 'LOGIN_SUCCESS',
+  LOGIN_FAILED: 'LOGIN_FAILED',
+  TOKEN_REFRESHED: 'TOKEN_REFRESHED',
+  TOKEN_REUSE_DETECTED: 'TOKEN_REUSE_DETECTED',
+  LOGOUT: 'LOGOUT',
+  PASSWORD_CHANGED: 'PASSWORD_CHANGED',
+  HOST_STATUS_UPDATED: 'HOST_STATUS_UPDATED',
+});
+
+export const ERROR_CODES = Object.freeze({
+  VALIDATION_ERROR: 'VALIDATION_ERROR',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  RATE_LIMITED: 'RATE_LIMITED',
+  COMPLIANCE_GATE_BLOCKED: 'COMPLIANCE_GATE_BLOCKED',
+  INTERNAL_ERROR: 'INTERNAL_ERROR',
+});
+
+export const BRAND_THEME = Object.freeze({
+  primaryGreen: '#166534',
+  secondaryGreen: '#15803D',
+  emerald: '#22C55E',
+  lightGreen: '#DCFCE7',
+  background: '#F5F9F5',
+  card: '#FFFFFF',
+  primaryText: '#172B1B',
+  secondaryText: '#64748B',
+  border: '#E2E8E2',
+});
