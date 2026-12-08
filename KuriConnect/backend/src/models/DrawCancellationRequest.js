@@ -7,7 +7,6 @@ const drawCancellationRequestSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
-      index: true,
     },
     schemeId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -63,9 +62,11 @@ const drawCancellationRequestSchema = new mongoose.Schema(
 );
 
 drawCancellationRequestSchema.index({ status: 1, createdAt: -1 });
+drawCancellationRequestSchema.index({ drawSessionId: 1, createdAt: -1 });
 drawCancellationRequestSchema.index(
   { drawSessionId: 1 },
   {
+    name: 'uniq_pending_cancel_per_session',
     unique: true,
     partialFilterExpression: { status: CANCELLATION_STATUS.PENDING_SUPER_ADMIN },
   }
