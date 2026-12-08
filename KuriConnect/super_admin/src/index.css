@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="light"] {
+  --kc-primary-green: #166534;
+  --kc-secondary-green: #15803D;
+  --kc-emerald: #22C55E;
+  --kc-light-green: #DCFCE7;
+  --kc-background: #F5F9F5;
+  --kc-card: #FFFFFF;
+  --kc-card-muted: #F9FCF9;
+  --kc-primary-text: #172B1B;
+  --kc-secondary-text: #64748B;
+  --kc-border: #E2E8E2;
+  --kc-sidebar-bg: #166534;
+  --kc-sidebar-hover: #15803D;
+  --kc-shadow: 0 4px 20px rgba(22, 101, 52, 0.06);
+}
+
+[data-theme="dark"] {
+  --kc-primary-green: #22C55E;
+  --kc-secondary-green: #16A34A;
+  --kc-emerald: #4ADE80;
+  --kc-light-green: #143320;
+  --kc-background: #0B140E;
+  --kc-card: #122017;
+  --kc-card-muted: #16291D;
+  --kc-primary-text: #ECFDF5;
+  --kc-secondary-text: #94A3B8;
+  --kc-border: #233D2C;
+  --kc-sidebar-bg: #0F2417;
+  --kc-sidebar-hover: #166534;
+  --kc-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+}
+
+body {
+  margin: 0;
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+  background-color: var(--kc-background);
+  color: var(--kc-primary-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, .font-display {
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+}
+
+.font-mono-num {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.kc-card {
+  background-color: var(--kc-card);
+  border: 1px solid var(--kc-border);
+  border-radius: 16px;
+  box-shadow: var(--kc-shadow);
+}
+
+.kc-input {
+  background-color: var(--kc-card);
+  color: var(--kc-primary-text);
+  border: 1px solid var(--kc-border);
+  border-radius: 10px;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.875rem;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.kc-input:focus {
+  border-color: var(--kc-secondary-green);
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18);
+}
+
+.kc-btn-primary {
+  background-color: #166534;
+  color: #FFFFFF;
+  border-radius: 10px;
+  font-weight: 600;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.kc-btn-primary:hover:not(:disabled) {
+  background-color: #15803D;
+}
+
+.kc-btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

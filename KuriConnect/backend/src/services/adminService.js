@@ -1,0 +1,322 @@
+import {
+  COMPLIANCE_DECISIONS,
+  COMPLIANCE_STATUS,
+  ERROR_CODES,
+  KYC_STATUS,
+  ROLES,
+  SCHEME_STATUS,
+  USER_STATUS,
+} from '../config/constants.js';
+import { AppError } from '../middleware/errorHandler.js';
+import {
+  AuthAuditLog,
+  ComplianceCheck,
+  DrawAuditLog,
+  DrawCancellationRequest,
+  DrawSession,
+  Installment,
+  JurisdictionRule,
+  Scheme,
+  SchemeTemplate,
+  User,
+} from '../models/index.js';
+import { decimalToString, toDecimal128 } from '../utils/decimal.js';
+
+/**
+ * Computes Super Admin dashboard KPIs, green chart datasets, and recent audit highlights.
+ */
+export async function getAdminOverview() {
+  const [
+    totalHosts,
+    activeHosts,
+    pendingHosts,
+    totalSchemes,
+    activeSchemes,
+    pendingComplianceCount,
+    finalizedDraws,
+    pendingCancellations,
+    schemes,
+    recentAuthAudits,
+    recentDrawAudits,
+  ] = await Promise.all([
+    User.countDocuments({ role: ROLES.CHITTY_HOST }),
+    User.countDocuments({ role: ROLES.CHITTY_HOST, status: USER_STATUS.ACTIVE }),
+    User.countDocuments({ role: ROLES.CHITTY_HOST, status: USER_STATUS.PENDING_APPROVAL }),
+    Scheme.countDocuments(),
+    Scheme.countDocuments({ status: SCHEME_STATUS.ACTIVE, liveOperationsEnabled: true }),
+    Scheme.countDocuments({ complianceStatus: COMPLIANCE_STATUS.PENDING_REVIEW }),
+    DrawSession.countDocuments({ status: 'FINALIZED' }),
+    DrawCancellationRequest.countDocuments({ status: 'PENDING_SUPER_ADMIN' }),
+    Scheme.find({}, 'totalValue mode complianceStatus jurisdiction createdAt').lean(),
+    AuthAuditLog.find({}).sort({ createdAt: -1 }).limit(6).lean(),
+    DrawAuditLog.find({}).sort({ createdAt: -1 }).limit(6).lean(),
+  ]);
+
+  let totalPortfolioValue = 0;
+  const modeBreakdown = { AUCTION: 0, DRAW: 0, HYBRID: 0 };
+  const complianceBreakdown = {
+    DRAFT: 0,
+    PENDING_REVIEW: 0,
+    APPROVED: 0,
+    SUSPENDED: 0,
+    EXPIRED: 0,
+  };
+
+  for (const s of schemes) {
+    const val = Number(decimalToString(s.totalValue) || 0);
+    totalPortfolioValue += val;
+    if (modeBreakdown[s.mode] !== undefined) modeBreakdown[s.mode] += 1;
+    if (complianceBreakdown[s.complianceStatus] !== undefined) {
+      complianceBreakdown[s.complianceStatus] += 1;
+    }
+  }
+
+  const installmentAgg = await Installment.aggregate([
+    {
+      $group: {
+        _id: '$cycleNumber',
+        collected: { $sum: { $toDouble: '$amountPaid' } },
+        expected: { $sum: { $toDouble: '$amountDue' } },
+      },
+    },
+    { $sort: { _id: 1 } },
+    { $limit: 12 },
+  ]);
+
+  const collectionTrend =
+    installmentAgg.length > 0
+      ? installmentAgg.map((row) => ({
+          cycle: `Cycle ${row._id}`,
+          collected: Number(row.collected.toFixed(2)),
+          expected: Number(row.expected.toFixed(2)),
+        }))
+      : [
+          { cycle: 'Cycle 1', collected: 0, expected: 0 },
+          { cycle: 'Cycle 2', collected: 0, expected: 0 },
+        ];
+
+  return {
+    kpis: {
+      totalHosts,
+      activeHosts,
+      pendingHosts,
+      totalSchemes,
+      activeSchemes,
+      pendingComplianceCount,
+      finalizedDraws,
+      pendingCancellations,
+      totalPortfolioValue: totalPortfolioValue.toFixed(2),
+    },
+    charts: {
+      modeBreakdown: Object.entries(modeBreakdown).map(([mode, count]) => ({ mode, count })),
+      complianceBreakdown: Object.entries(complianceBreakdown).map(([status, count]) => ({
+        status,
+        count,
+      })),
+      collectionTrend,
+    },
+    recentActivity: {
+      authAudits: recentAuthAudits,
+      drawAudits: recentDrawAudits,
+    },
+  };
+}
+
+export async function listAllSchemes({ status, complianceStatus, mode, jurisdiction } = {}) {
+  const filter = {};
+  if (status) filter.status = status;
+  if (complianceStatus) filter.complianceStatus = complianceStatus;
+  if (mode) filter.mode = mode;
+  if (jurisdiction) filter.jurisdiction = jurisdiction.toUpperCase();
+
+  return Scheme.find(filter)
+    .populate('hostId', 'fullName email phone status hostProfile')
+    .sort({ createdAt: -1 });
+}
+
+/**
+ * Super Admin legal & administrative compliance review for a scheme.
+ */
+export async function reviewSchemeCompliance(
+  {
+    schemeId,
+    legalPermitNumber,
+    documentUrls,
+    checklist,
+    decision,
+    notes,
+  },
+  adminUser
+) {
+  const scheme = await Scheme.findById(schemeId).populate('hostId');
+  if (!scheme) {
+    throw new AppError('Scheme not found', 404, ERROR_CODES.NOT_FOUND);
+  }
+
+  const host = scheme.hostId;
+  const jurisdictionRule = await JurisdictionRule.findOne({
+    jurisdictionCode: scheme.jurisdiction,
+    isActive: true,
+  });
+
+  if (decision === COMPLIANCE_DECISIONS.APPROVED) {
+    if (!host || host.status !== USER_STATUS.ACTIVE || host.hostProfile?.kycStatus !== KYC_STATUS.VERIFIED) {
+      throw new AppError(
+        'Cannot approve scheme compliance until the Chitty Host is ACTIVE and KYC VERIFIED',
+        403,
+        ERROR_CODES.COMPLIANCE_GATE_BLOCKED
+      );
+    }
+
+    if (!jurisdictionRule || !jurisdictionRule.permittedModes.includes(scheme.mode)) {
+      throw new AppError(
+        `Mode ${scheme.mode} is not legally permitted in jurisdiction ${scheme.jurisdiction}`,
+        403,
+        ERROR_CODES.COMPLIANCE_GATE_BLOCKED
+      );
+    }
+
+    if (
+      !checklist?.hostKycVerified ||
+      !checklist?.schemeAgreementSigned ||
+      !checklist?.jurisdictionDrawPermitted ||
+      !checklist?.escrowOrSecurityDepositVerified
+    ) {
+      throw new AppError(
+        'All four legal and administrative compliance checks must pass before enabling live operations',
+        400,
+        ERROR_CODES.COMPLIANCE_GATE_BLOCKED
+      );
+    }
+  }
+
+  const check = await ComplianceCheck.create({
+    schemeId: scheme._id,
+    hostId: host._id,
+    jurisdiction: scheme.jurisdiction,
+    legalPermitNumber: legalPermitNumber || '',
+    documentUrls: documentUrls || [],
+    checklist,
+    reviewedBy: adminUser._id,
+    decision,
+    notes: notes || '',
+    reviewedAt: new Date(),
+  });
+
+  if (decision === COMPLIANCE_DECISIONS.APPROVED) {
+    scheme.complianceStatus = COMPLIANCE_STATUS.APPROVED;
+    scheme.status = SCHEME_STATUS.ACTIVE;
+    scheme.liveOperationsEnabled = true;
+  } else if (decision === COMPLIANCE_DECISIONS.REVOKED) {
+    scheme.complianceStatus = COMPLIANCE_STATUS.SUSPENDED;
+    scheme.liveOperationsEnabled = false;
+  } else if (decision === COMPLIANCE_DECISIONS.REJECTED) {
+    scheme.complianceStatus = COMPLIANCE_STATUS.DRAFT;
+    scheme.liveOperationsEnabled = false;
+  }
+
+  await scheme.save();
+
+  return { scheme, complianceCheck: check };
+}
+
+export async function listComplianceChecks(schemeId = null) {
+  const filter = schemeId ? { schemeId } : {};
+  return ComplianceCheck.find(filter)
+    .populate('schemeId', 'schemeCode title mode jurisdiction complianceStatus liveOperationsEnabled')
+    .populate('hostId', 'fullName email hostProfile')
+    .populate('reviewedBy', 'fullName email')
+    .sort({ createdAt: -1 });
+}
+
+export async function listJurisdictionRules() {
+  return JurisdictionRule.find({}).sort({ jurisdictionCode: 1 });
+}
+
+export async function upsertJurisdictionRule(code, payload) {
+  const normalizedCode = code.toUpperCase().trim();
+  const update = {
+    jurisdictionCode: normalizedCode,
+    name: payload.name,
+    permittedModes: payload.permittedModes,
+    requiresGovernmentPermit: payload.requiresGovernmentPermit,
+    requiresSecurityDeposit: payload.requiresSecurityDeposit,
+    maxCommissionPercent: toDecimal128(payload.maxCommissionPercent),
+    regulatoryNotes: payload.regulatoryNotes || '',
+    isActive: payload.isActive ?? true,
+  };
+
+  return JurisdictionRule.findOneAndUpdate(
+    { jurisdictionCode: normalizedCode },
+    { $set: update },
+    { new: true, upsert: true, runValidators: true }
+  );
+}
+
+export async function listSchemeTemplates() {
+  return SchemeTemplate.find({}).sort({ createdAt: -1 });
+}
+
+export async function createSchemeTemplate(payload) {
+  const doc = await SchemeTemplate.create({
+    templateCode: payload.templateCode.toUpperCase().trim(),
+    name: payload.name,
+    version: payload.version || '1.0.0',
+    supportedModes: payload.supportedModes,
+    agreementSummary: payload.agreementSummary,
+    defaultRules: {
+      ...payload.defaultRules,
+      minAuctionDiscountPercent: toDecimal128(
+        payload.defaultRules?.minAuctionDiscountPercent ?? '5.00'
+      ),
+      maxAuctionDiscountPercent: toDecimal128(
+        payload.defaultRules?.maxAuctionDiscountPercent ?? '30.00'
+      ),
+    },
+  });
+  return doc;
+}
+
+export async function listDrawSessionsAdmin({ status, schemeId } = {}) {
+  const filter = {};
+  if (status) filter.status = status;
+  if (schemeId) filter.schemeId = schemeId;
+
+  return DrawSession.find(filter)
+    .populate('schemeId', 'schemeCode title mode jurisdiction')
+    .populate('hostId', 'fullName email hostProfile')
+    .sort({ finalizedAt: -1 })
+    .limit(100);
+}
+
+export async function listCancellationRequestsAdmin({ status } = {}) {
+  const filter = status ? { status } : {};
+  return DrawCancellationRequest.find(filter)
+    .populate('schemeId', 'schemeCode title')
+    .populate('requestedBy', 'fullName email')
+    .populate('reviewedBy', 'fullName email')
+    .sort({ createdAt: -1 });
+}
+
+export async function listAuditLogsAdmin({ type = 'ALL', limit = 50 } = {}) {
+  const cappedLimit = Math.min(Math.max(Number(limit) || 50, 1), 200);
+  const [drawLogs, authLogs] = await Promise.all([
+    type === 'AUTH'
+      ? []
+      : DrawAuditLog.find({})
+          .populate('schemeId', 'schemeCode title')
+          .populate('actorId', 'fullName email role')
+          .sort({ createdAt: -1 })
+          .limit(cappedLimit)
+          .lean(),
+    type === 'DRAW'
+      ? []
+      : AuthAuditLog.find({})
+          .populate('actorId', 'fullName email role')
+          .sort({ createdAt: -1 })
+          .limit(cappedLimit)
+          .lean(),
+  ]);
+
+  return { drawLogs, authLogs };
+}
