@@ -85,6 +85,31 @@ class ApiClient {
     return decoded;
   }
 
+  Future<List<int>> downloadBytes(String path, {bool allowRetry = true}) async {
+    final uri = Uri.parse('${ApiConfig.baseUrl}$path');
+    final headers = <String, String>{
+      if (accessToken != null && accessToken!.isNotEmpty)
+        'Authorization': 'Bearer $accessToken',
+    };
+    final response = await _httpClient.get(uri, headers: headers);
+    if (response.statusCode == 401 && allowRetry && refreshToken != null) {
+      final refreshed = await _tryRefresh();
+      if (refreshed) {
+        return downloadBytes(path, allowRetry: false);
+      }
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final decoded = _safeJsonDecode(response.body);
+      final errorObj = decoded['error'] as Map<String, dynamic>?;
+      throw ApiException(
+        errorObj?['message']?.toString() ?? 'Report download failed (${response.statusCode})',
+        code: errorObj?['code']?.toString() ?? 'API_ERROR',
+        statusCode: response.statusCode,
+      );
+    }
+    return response.bodyBytes;
+  }
+
   Future<bool> _tryRefresh() async {
     try {
       final res = await _httpClient.post(

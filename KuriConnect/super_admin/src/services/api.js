@@ -102,6 +102,25 @@ export async function apiRequest(path, options = {}, retry = true) {
   return data;
 }
 
+export async function downloadAuthenticatedFile(path, fallbackFilename) {
+  const { accessToken } = getStoredSession();
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+  });
+  if (!res.ok) {
+    throw new Error(`Download failed (${res.status})`);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fallbackFilename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 export const adminApi = {
   login: (credentials) =>
     apiRequest('/auth/login', {
@@ -170,4 +189,17 @@ export const adminApi = {
     const qs = new URLSearchParams(params).toString();
     return apiRequest(`/admin/audit-logs${qs ? `?${qs}` : ''}`);
   },
+  verifyDraw: (drawSessionId) => apiRequest(`/lucky-draw/verify/${drawSessionId}`),
+  downloadDrawPdf: (drawSessionId) =>
+    downloadAuthenticatedFile(
+      `/lucky-draw/reports/${drawSessionId}/pdf`,
+      `draw-report-${drawSessionId}.pdf`
+    ),
+  downloadDrawCsv: (drawSessionId) =>
+    downloadAuthenticatedFile(
+      `/lucky-draw/reports/${drawSessionId}/csv`,
+      `draw-report-${drawSessionId}.csv`
+    ),
+  exportAllDrawsCsv: () =>
+    downloadAuthenticatedFile('/admin/draws/export/csv', 'kuriconnect-all-draws.csv'),
 };

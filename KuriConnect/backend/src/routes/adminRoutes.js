@@ -129,6 +129,16 @@ router.get(
 );
 
 router.get(
+  '/draws/export/csv',
+  validateRequest({
+    query: z.object({
+      schemeId: objectIdSchema.optional(),
+    }),
+  }),
+  asyncHandler(luckyDrawController.downloadAdminAllDrawsCsv)
+);
+
+router.get(
   '/cancellations',
   validateRequest({
     query: z.object({

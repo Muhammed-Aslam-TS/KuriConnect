@@ -182,6 +182,14 @@ router.get(
 );
 
 router.get(
+  '/schemes/:schemeId/lucky-draw/history/csv',
+  validateRequest({
+    params: z.object({ schemeId: objectIdSchema }),
+  }),
+  asyncHandler(luckyDrawController.downloadSchemeHistoryCsv)
+);
+
+router.get(
   '/lucky-draw/:drawSessionId',
   validateRequest({
     params: z.object({ drawSessionId: z.string().trim().min(5).max(80) }),

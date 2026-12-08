@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import * as luckyDrawService from '../services/luckyDrawService.js';
+import * as reportService from '../services/reportService.js';
 
 export async function getEligibleMembers(req, res) {
   const result = await luckyDrawService.getEligibleMembersForDraw(
@@ -85,4 +86,44 @@ export async function resolveCancellation(req, res) {
     message: `Cancellation request ${req.body.decision.toLowerCase()}`,
     data: result,
   });
+}
+
+export async function downloadDrawPdf(req, res) {
+  const { filename, buffer } = await reportService.generateDrawPdfReport(
+    req.user,
+    req.params.drawSessionId
+  );
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.status(200).send(buffer);
+}
+
+export async function downloadDrawCsv(req, res) {
+  const { filename, csv } = await reportService.generateDrawCsvReport(
+    req.user,
+    req.params.drawSessionId
+  );
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.status(200).send(csv);
+}
+
+export async function downloadSchemeHistoryCsv(req, res) {
+  const { filename, csv } = await reportService.generateDrawHistoryCsv({
+    actorUser: req.user,
+    schemeId: req.params.schemeId,
+  });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.status(200).send(csv);
+}
+
+export async function downloadAdminAllDrawsCsv(req, res) {
+  const { filename, csv } = await reportService.generateDrawHistoryCsv({
+    actorUser: req.user,
+    schemeId: req.validatedQuery?.schemeId || null,
+  });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.status(200).send(csv);
 }

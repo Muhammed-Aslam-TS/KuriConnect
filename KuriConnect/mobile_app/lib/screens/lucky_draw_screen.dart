@@ -8,6 +8,7 @@ import '../providers/host_provider.dart';
 import '../providers/lucky_draw_provider.dart';
 import '../widgets/lucky_draw_wheel.dart';
 import '../widgets/status_badge.dart';
+import 'draw_history_screen.dart';
 import 'winner_announcement_screen.dart';
 
 class LuckyDrawScreen extends StatefulWidget {
@@ -64,6 +65,32 @@ class _LuckyDrawScreenState extends State<LuckyDrawScreen>
             .loadDrawContext(first.id, cycle: first.currentCycle);
       }
     }
+  }
+
+  Future<void> _handleDefaultOrCustomReport(
+    SchemeModel scheme,
+    DrawSessionModel session,
+  ) async {
+    if (widget.onDownloadReport != null) {
+      await widget.onDownloadReport!(scheme, session);
+      return;
+    }
+    final pdfBytes = await context
+        .read<LuckyDrawProvider>()
+        .downloadDrawPdfReport(session.drawSessionId);
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('PDF Report · ${session.drawSessionId}'),
+        content: Text(
+          'Generated official Green & White PDF certificate (${(pdfBytes.length / 1024).toStringAsFixed(1)} KB) for ${session.winner.fullName} (${session.winner.memberNumber}).',
+        ),
+        actions: [
+          ElevatedButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+        ],
+      ),
+    );
   }
 
   List<SchemeModel> _drawEnabledSchemes(List<SchemeModel> all) {
@@ -145,9 +172,7 @@ class _LuckyDrawScreenState extends State<LuckyDrawScreen>
           builder: (_) => WinnerAnnouncementScreen(
             scheme: scheme,
             drawSession: session,
-            onDownloadReport: widget.onDownloadReport != null
-                ? (s) => widget.onDownloadReport!(scheme, s)
-                : null,
+            onDownloadReport: (s) => _handleDefaultOrCustomReport(scheme, s),
           ),
         ),
       );
@@ -224,6 +249,7 @@ class _LuckyDrawScreenState extends State<LuckyDrawScreen>
                       flex: 3,
                       child: DropdownButtonFormField<String>(
                         initialValue: selectedScheme.id,
+                        isExpanded: true,
                         decoration: const InputDecoration(labelText: 'Active Scheme'),
                         items: drawSchemes
                             .map(
@@ -259,6 +285,7 @@ class _LuckyDrawScreenState extends State<LuckyDrawScreen>
                       flex: 2,
                       child: DropdownButtonFormField<int>(
                         initialValue: _selectedCycle.clamp(1, selectedScheme.totalCycles),
+                        isExpanded: true,
                         decoration: const InputDecoration(labelText: 'Cycle'),
                         items: List.generate(
                           selectedScheme.totalCycles,
@@ -376,9 +403,8 @@ class _LuckyDrawScreenState extends State<LuckyDrawScreen>
                                 builder: (_) => WinnerAnnouncementScreen(
                                   scheme: selectedScheme,
                                   drawSession: alreadyDrawn,
-                                  onDownloadReport: widget.onDownloadReport != null
-                                      ? (s) => widget.onDownloadReport!(selectedScheme, s)
-                                      : null,
+                                  onDownloadReport: (s) =>
+                                      _handleDefaultOrCustomReport(selectedScheme, s),
                                 ),
                               ),
                             ),
@@ -440,9 +466,23 @@ class _LuckyDrawScreenState extends State<LuckyDrawScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Previous Draw History',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Previous Draw History',
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                      ),
+                      TextButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => DrawHistoryScreen(scheme: selectedScheme),
+                          ),
+                        ),
+                        icon: const Icon(Icons.history_rounded, size: 18),
+                        label: const Text('Full History & Reports'),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 10),
                   if (luckyDraw.history.isEmpty)
@@ -482,9 +522,8 @@ class _LuckyDrawScreenState extends State<LuckyDrawScreen>
                             builder: (_) => WinnerAnnouncementScreen(
                               scheme: selectedScheme,
                               drawSession: session,
-                              onDownloadReport: widget.onDownloadReport != null
-                                  ? (s) => widget.onDownloadReport!(selectedScheme, s)
-                                  : null,
+                              onDownloadReport: (s) =>
+                                  _handleDefaultOrCustomReport(selectedScheme, s),
                             ),
                           ),
                         ),

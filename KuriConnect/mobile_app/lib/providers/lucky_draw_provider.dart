@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import '../models/lucky_draw_models.dart';
@@ -93,6 +94,20 @@ class LuckyDrawProvider extends ChangeNotifier {
         'reasonDetails': reasonDetails,
       },
     );
+  }
+
+  Future<List<int>> downloadDrawPdfReport(String drawSessionId) {
+    return apiClient.downloadBytes('/lucky-draw/reports/$drawSessionId/pdf');
+  }
+
+  Future<String> downloadDrawCsvReport(String drawSessionId) async {
+    final bytes = await apiClient.downloadBytes('/lucky-draw/reports/$drawSessionId/csv');
+    return utf8.decode(bytes);
+  }
+
+  Future<String> downloadSchemeHistoryCsv(String schemeId) async {
+    final bytes = await apiClient.downloadBytes('/host/schemes/$schemeId/lucky-draw/history/csv');
+    return utf8.decode(bytes);
   }
 
   String _generateClientIdempotencyKey() {

@@ -202,6 +202,7 @@ class SchemesScreen extends StatelessWidget {
                         Expanded(
                           child: DropdownButtonFormField<String>(
                             initialValue: mode,
+                            isExpanded: true,
                             decoration: const InputDecoration(labelText: 'Mode'),
                             items: const [
                               DropdownMenuItem(value: 'DRAW', child: Text('DRAW')),
@@ -217,6 +218,7 @@ class SchemesScreen extends StatelessWidget {
                         Expanded(
                           child: DropdownButtonFormField<String>(
                             initialValue: jurisdiction,
+                            isExpanded: true,
                             decoration: const InputDecoration(labelText: 'Jurisdiction'),
                             items: const [
                               DropdownMenuItem(value: 'IN-KL', child: Text('IN-KL')),
