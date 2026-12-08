@@ -12,6 +12,7 @@ import {
   SCHEME_STATUS,
 } from '../config/constants.js';
 import * as adminController from '../controllers/adminController.js';
+import * as luckyDrawController from '../controllers/luckyDrawController.js';
 import { authenticateJWT, requireRole } from '../middleware/auth.js';
 import { validateRequest } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -135,6 +136,18 @@ router.get(
     }),
   }),
   asyncHandler(adminController.listCancellations)
+);
+
+router.post(
+  '/cancellations/:requestId/resolve',
+  validateRequest({
+    params: z.object({ requestId: objectIdSchema }),
+    body: z.object({
+      decision: z.enum([CANCELLATION_STATUS.APPROVED, CANCELLATION_STATUS.REJECTED]),
+      reviewNotes: z.string().trim().max(1000).optional(),
+    }),
+  }),
+  asyncHandler(luckyDrawController.resolveCancellation)
 );
 
 router.get(

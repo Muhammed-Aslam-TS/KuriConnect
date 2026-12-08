@@ -2,12 +2,14 @@ import { Router } from 'express';
 import { z } from 'zod';
 import {
   AUCTION_TIEBREAK_MODES,
+  CANCELLATION_REASON_CODES,
   PRIZE_FORMULAS,
   ROLES,
   SCHEME_MODES,
   SCHEME_STATUS,
 } from '../config/constants.js';
 import * as hostController from '../controllers/hostController.js';
+import * as luckyDrawController from '../controllers/luckyDrawController.js';
 import { authenticateJWT, requireRole, requireVerifiedHost } from '../middleware/auth.js';
 import { validateRequest } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -147,6 +149,57 @@ router.post(
     params: z.object({ schemeId: objectIdSchema, auctionId: objectIdSchema }),
   }),
   asyncHandler(hostController.finalizeAuction)
+);
+
+// Lucky Draw Module APIs (Server-Side CSPRNG Selection & Anti-Respin)
+router.get(
+  '/schemes/:schemeId/lucky-draw/eligible-members',
+  validateRequest({
+    params: z.object({ schemeId: objectIdSchema }),
+    query: z.object({ cycle: z.coerce.number().int().min(1).optional() }),
+  }),
+  asyncHandler(luckyDrawController.getEligibleMembers)
+);
+
+router.post(
+  '/schemes/:schemeId/lucky-draw/execute',
+  validateRequest({
+    params: z.object({ schemeId: objectIdSchema }),
+    body: z.object({
+      cycleNumber: z.coerce.number().int().min(1).optional(),
+      idempotencyKey: z.string().trim().min(8).max(120).optional(),
+    }),
+  }),
+  asyncHandler(luckyDrawController.executeDraw)
+);
+
+router.get(
+  '/schemes/:schemeId/lucky-draw/history',
+  validateRequest({
+    params: z.object({ schemeId: objectIdSchema }),
+  }),
+  asyncHandler(luckyDrawController.getHostDrawHistory)
+);
+
+router.get(
+  '/lucky-draw/:drawSessionId',
+  validateRequest({
+    params: z.object({ drawSessionId: z.string().trim().min(5).max(80) }),
+  }),
+  asyncHandler(luckyDrawController.getDrawDetail)
+);
+
+router.post(
+  '/lucky-draw/:drawSessionId/cancellation-request',
+  validateRequest({
+    params: z.object({ drawSessionId: z.string().trim().min(5).max(80) }),
+    body: z.object({
+      reasonCode: z.enum(Object.values(CANCELLATION_REASON_CODES)),
+      reasonDetails: z.string().trim().min(10).max(1500),
+      evidenceUrls: z.array(z.string().trim().max(500)).optional(),
+    }),
+  }),
+  asyncHandler(luckyDrawController.submitCancellationRequest)
 );
 
 export default router;

@@ -161,6 +161,11 @@ export const adminApi = {
     const qs = new URLSearchParams(params).toString();
     return apiRequest(`/admin/cancellations${qs ? `?${qs}` : ''}`);
   },
+  resolveCancellation: (requestId, body) =>
+    apiRequest(`/admin/cancellations/${requestId}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   listAuditLogs: (params = {}) => {
     const qs = new URLSearchParams(params).toString();
     return apiRequest(`/admin/audit-logs${qs ? `?${qs}` : ''}`);

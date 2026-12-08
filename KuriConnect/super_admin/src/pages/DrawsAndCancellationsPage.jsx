@@ -1,4 +1,4 @@
-import { ShieldCheck, Sparkles } from 'lucide-react';
+import { CheckCircle2, ShieldCheck, Sparkles, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { StatusBadge } from '../components/StatusBadge.jsx';
 import { adminApi } from '../services/api.js';
@@ -7,15 +7,43 @@ export function DrawsAndCancellationsPage() {
   const [draws, setDraws] = useState([]);
   const [cancellations, setCancellations] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState('');
+  const [feedback, setFeedback] = useState('');
+
+  async function loadData() {
+    setLoading(true);
+    try {
+      const [drawsRes, cancelRes] = await Promise.all([
+        adminApi.listDrawSessions(),
+        adminApi.listCancellations(),
+      ]);
+      setDraws(drawsRes.data.drawSessions || []);
+      setCancellations(cancelRes.data.cancellationRequests || []);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
-    Promise.all([adminApi.listDrawSessions(), adminApi.listCancellations()])
-      .then(([drawsRes, cancelRes]) => {
-        setDraws(drawsRes.data.drawSessions || []);
-        setCancellations(cancelRes.data.cancellationRequests || []);
-      })
-      .finally(() => setLoading(false));
+    loadData();
   }, []);
+
+  async function handleResolve(requestId, decision) {
+    setBusyId(requestId);
+    setFeedback('');
+    try {
+      await adminApi.resolveCancellation(requestId, {
+        decision,
+        reviewNotes: `Reviewed via Super Admin Console (${decision})`,
+      });
+      setFeedback(`Cancellation request marked as ${decision}.`);
+      await loadData();
+    } catch (err) {
+      setFeedback(err.message);
+    } finally {
+      setBusyId('');
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -26,6 +54,15 @@ export function DrawsAndCancellationsPage() {
           cancellation requests.
         </p>
       </div>
+
+      {feedback && (
+        <div
+          className="p-3.5 rounded-xl text-xs font-semibold"
+          style={{ backgroundColor: 'var(--kc-light-green)', color: 'var(--kc-primary-green)' }}
+        >
+          {feedback}
+        </div>
+      )}
 
       <div className="kc-card p-5 space-y-4">
         <div className="flex items-center justify-between">
@@ -112,13 +149,14 @@ export function DrawsAndCancellationsPage() {
                 <th className="py-3 px-4">Scheme</th>
                 <th className="py-3 px-4">Requested By</th>
                 <th className="py-3 px-4">Reason</th>
-                <th className="py-3 pl-4">Status</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 pl-4 text-right">Action</th>
               </tr>
             </thead>
             <tbody>
               {cancellations.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-xs" style={{ color: 'var(--kc-secondary-text)' }}>
+                  <td colSpan={6} className="py-8 text-center text-xs" style={{ color: 'var(--kc-secondary-text)' }}>
                     No cancellation requests submitted.
                   </td>
                 </tr>
@@ -134,8 +172,34 @@ export function DrawsAndCancellationsPage() {
                       <div className="font-semibold">{req.reasonCode}</div>
                       <div style={{ color: 'var(--kc-secondary-text)' }}>{req.reasonDetails}</div>
                     </td>
-                    <td className="py-3.5 pl-4">
+                    <td className="py-3.5 px-4">
                       <StatusBadge value={req.status} />
+                    </td>
+                    <td className="py-3.5 pl-4 text-right">
+                      {req.status === 'PENDING_SUPER_ADMIN' ? (
+                        <div className="inline-flex gap-2">
+                          <button
+                            disabled={busyId === req._id}
+                            onClick={() => handleResolve(req._id, 'APPROVED')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#166534] hover:bg-[#15803D] text-white"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Approve</span>
+                          </button>
+                          <button
+                            disabled={busyId === req._id}
+                            onClick={() => handleResolve(req._id, 'REJECTED')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#FEE2E2] hover:bg-[#FECACA] text-[#B91C1C]"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            <span>Reject</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-xs" style={{ color: 'var(--kc-secondary-text)' }}>
+                          Resolved
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))

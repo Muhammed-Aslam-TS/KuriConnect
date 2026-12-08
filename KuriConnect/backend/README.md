@@ -26,6 +26,13 @@ Node.js / Express + MongoDB backend for KuriConnect.
 - `Decimal128` currency precision helpers (`src/utils/decimal.js`).
 - Reference data & index seed script: `npm run seed:db`.
 
+## Phase 5 Implemented (Lucky Draw Backend APIs)
+- Server-side CSPRNG Lucky Draw engine (`src/services/luckyDrawService.js`, `src/controllers/luckyDrawController.js`):
+  - Dynamic per-scheme eligibility evaluator (`GET /api/v1/host/schemes/:schemeId/lucky-draw/eligible-members`).
+  - Atomic CSPRNG winner selection (`crypto.randomInt`) with idempotency & anti-respin cycle lock (`POST /api/v1/host/schemes/:schemeId/lucky-draw/execute`).
+  - Cryptographic integrity & hash-chained audit log verification (`GET /api/v1/lucky-draw/verify/:drawSessionId`).
+  - Draw history (`GET /api/v1/host/schemes/:schemeId/lucky-draw/history`), detail (`GET /api/v1/host/lucky-draw/:drawSessionId`), cancellation requests (`POST /api/v1/host/lucky-draw/:drawSessionId/cancellation-request`), and Super Admin resolution (`POST /api/v1/admin/cancellations/:requestId/resolve`).
+
 ## Quick Start
 ```bash
 cp .env.example .env
