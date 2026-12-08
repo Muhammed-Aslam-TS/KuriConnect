@@ -4,7 +4,7 @@ import '../config/app_theme.dart';
 import '../providers/host_provider.dart';
 import '../providers/theme_provider.dart';
 import 'dashboard_screen.dart';
-import 'lucky_draw_placeholder_screen.dart';
+import 'lucky_draw_screen.dart';
 import 'schemes_screen.dart';
 import 'settings_screen.dart';
 
@@ -41,7 +41,7 @@ class _HomeShellState extends State<HomeShell> {
     final pages = [
       DashboardScreen(onOpenSchemes: () => setState(() => _selectedIndex = 1)),
       const SchemesScreen(),
-      const LuckyDrawPlaceholderScreen(),
+      const LuckyDrawScreen(),
       const SettingsScreen(),
     ];
 

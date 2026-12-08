@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'config/app_theme.dart';
 import 'providers/auth_provider.dart';
 import 'providers/host_provider.dart';
+import 'providers/lucky_draw_provider.dart';
 import 'providers/theme_provider.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
@@ -27,6 +28,7 @@ class _KuriConnectHostAppState extends State<KuriConnectHostApp> {
   late final ThemeProvider _themeProvider;
   late final AuthProvider _authProvider;
   late final HostProvider _hostProvider;
+  late final LuckyDrawProvider _luckyDrawProvider;
 
   @override
   void initState() {
@@ -35,6 +37,7 @@ class _KuriConnectHostAppState extends State<KuriConnectHostApp> {
     _themeProvider = ThemeProvider()..load();
     _authProvider = AuthProvider(apiClient: _apiClient)..initialize();
     _hostProvider = HostProvider(apiClient: _apiClient);
+    _luckyDrawProvider = LuckyDrawProvider(apiClient: _apiClient);
   }
 
   @override
@@ -44,6 +47,7 @@ class _KuriConnectHostAppState extends State<KuriConnectHostApp> {
         ChangeNotifierProvider.value(value: _themeProvider),
         ChangeNotifierProvider.value(value: _authProvider),
         ChangeNotifierProvider.value(value: _hostProvider),
+        ChangeNotifierProvider.value(value: _luckyDrawProvider),
       ],
       child: Consumer2<ThemeProvider, AuthProvider>(
         builder: (context, theme, auth, _) {
