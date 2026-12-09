@@ -22,7 +22,7 @@ import {
 import { StatusBadge } from '../components/StatusBadge.jsx';
 import { adminApi } from '../services/api.js';
 
-const GREEN_PALETTE = ['#166534', '#15803D', '#22C55E', '#4ADE80', '#86EFAC'];
+const GREEN_PALETTE = ['#14452F', '#166534', '#BEF264', '#22C55E', '#86EFAC'];
 
 export function DashboardPage() {
   const [overview, setOverview] = useState(null);

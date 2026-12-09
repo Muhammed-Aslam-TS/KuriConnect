@@ -3,6 +3,8 @@
 :root,
 [data-theme="light"] {
   --kc-primary-green: #166534;
+  --kc-forest-deep: #14452F;
+  --kc-lime-accent: #BEF264;
   --kc-secondary-green: #15803D;
   --kc-emerald: #22C55E;
   --kc-light-green: #DCFCE7;
@@ -12,9 +14,9 @@
   --kc-primary-text: #172B1B;
   --kc-secondary-text: #64748B;
   --kc-border: #E2E8E2;
-  --kc-sidebar-bg: #166534;
-  --kc-sidebar-hover: #15803D;
-  --kc-shadow: 0 4px 20px rgba(22, 101, 52, 0.06);
+  --kc-sidebar-bg: #14452F;
+  --kc-sidebar-hover: #1B5E3A;
+  --kc-shadow: 0 4px 20px rgba(20, 69, 47, 0.07);
 }
 
 [data-theme="dark"] {

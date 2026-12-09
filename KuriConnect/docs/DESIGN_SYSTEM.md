@@ -11,8 +11,10 @@
 | Token Name | Hex Code | Usage |
 | :--- | :--- | :--- |
 | `primaryGreen` | `#166534` | Primary brand color, primary buttons, active nav items, sidebar headers, key financial callouts |
+| `forestDeep` | `#14452F` | Hero wallet/portfolio card gradient base, floating capsule bottom nav bar, dark analytics card |
 | `secondaryGreen` | `#15803D` | Hover states, secondary actions, chart accents, active tabs |
 | `emerald` | `#22C55E` | Positive indicators, success states, live status dots, growth trends, wheel highlights |
+| `limeAccent` | `#BEF264` | Active capsule nav pill, segmented toggle active pill, highlighted chart bar, circular CTA accents |
 | `lightGreen` | `#DCFCE7` | Soft pill backgrounds, selected row highlights, icon badges, subtle banners |
 | `background` | `#F5F9F5` | App canvas / page background (soft mint-tinted off-white) |
 | `surfaceCard` | `#FFFFFF` | Cards, modals, tables, wheel container, form surfaces |

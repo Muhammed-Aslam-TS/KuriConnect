@@ -68,9 +68,9 @@ export function Layout() {
             end={to === '/'}
             onClick={() => setMobileOpen(false)}
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+              `flex items-center gap-3 px-3.5 py-2.5 rounded-full text-sm font-medium transition-colors ${
                 isActive
-                  ? 'bg-white text-[#166534] shadow-sm font-semibold'
+                  ? 'bg-[#BEF264] text-[#14452F] shadow-sm font-bold'
                   : 'text-white/85 hover:bg-white/10 hover:text-white'
               }`
             }

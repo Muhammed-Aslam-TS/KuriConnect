@@ -4,10 +4,14 @@ import 'package:material_ui/material_ui.dart';
 class KuriColors {
   KuriColors._();
 
-  // Brand Greens & Neutrals
+  // Brand Greens, Forest-Gradient & Electric Lime Accents
   static const Color primaryGreen = Color(0xFF166534);
+  static const Color forestDeep = Color(0xFF14452F);
+  static const Color forestSurface = Color(0xFF1B5E3A);
   static const Color secondaryGreen = Color(0xFF15803D);
   static const Color emerald = Color(0xFF22C55E);
+  static const Color limeAccent = Color(0xFFBEF264);
+  static const Color limeBright = Color(0xFFC4F542);
   static const Color lightGreen = Color(0xFFDCFCE7);
   static const Color background = Color(0xFFF5F9F5);
   static const Color card = Color(0xFFFFFFFF);
@@ -64,7 +68,7 @@ class KuriTheme {
         color: KuriColors.card,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(22),
           side: const BorderSide(color: KuriColors.border),
         ),
         margin: EdgeInsets.zero,
@@ -168,7 +172,7 @@ class KuriTheme {
         color: KuriColors.darkCard,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(22),
           side: const BorderSide(color: KuriColors.darkBorder),
         ),
         margin: EdgeInsets.zero,

@@ -26,11 +26,11 @@ class _HomeShellState extends State<HomeShell> {
     });
   }
 
-  static const _titles = [
-    'Host Dashboard',
-    'Chitty Schemes',
-    'Lucky Draw',
-    'Host Settings',
+  static const _navItems = [
+    _NavItem('Home', Icons.home_outlined, Icons.home_rounded),
+    _NavItem('Schemes', Icons.account_balance_wallet_outlined, Icons.account_balance_wallet_rounded),
+    _NavItem('Lucky Draw', Icons.analytics_outlined, Icons.casino_rounded),
+    _NavItem('Settings', Icons.person_outline_rounded, Icons.person_rounded),
   ];
 
   @override
@@ -39,47 +39,58 @@ class _HomeShellState extends State<HomeShell> {
     final isWide = MediaQuery.sizeOf(context).width >= 820;
 
     final pages = [
-      DashboardScreen(onOpenSchemes: () => setState(() => _selectedIndex = 1)),
+      DashboardScreen(
+        onOpenSchemes: () => setState(() => _selectedIndex = 1),
+        onOpenLuckyDraw: () => setState(() => _selectedIndex = 2),
+      ),
       const SchemesScreen(),
       const LuckyDrawScreen(),
       const SettingsScreen(),
     ];
 
     return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: KuriColors.primaryGreen,
-                borderRadius: BorderRadius.circular(8),
+      extendBody: !isWide,
+      appBar: _selectedIndex == 0
+          ? null
+          : AppBar(
+              title: Row(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: KuriColors.forestDeep,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.account_balance_rounded,
+                      color: KuriColors.limeAccent,
+                      size: 18,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(_navItems[_selectedIndex].label),
+                ],
               ),
-              child: const Icon(Icons.account_balance, color: Colors.white, size: 18),
+              actions: [
+                IconButton(
+                  onPressed: () =>
+                      context.read<HostProvider>().loadDashboardAndSchemes(),
+                  tooltip: 'Refresh Data',
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+                IconButton(
+                  onPressed: themeProvider.toggleTheme,
+                  tooltip: 'Switch Theme',
+                  icon: Icon(
+                    themeProvider.isDark
+                        ? Icons.light_mode_outlined
+                        : Icons.dark_mode_outlined,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
             ),
-            const SizedBox(width: 10),
-            Text(_titles[_selectedIndex]),
-          ],
-        ),
-        actions: [
-          IconButton(
-            onPressed: () => context.read<HostProvider>().loadDashboardAndSchemes(),
-            tooltip: 'Refresh Data',
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-          IconButton(
-            onPressed: themeProvider.toggleTheme,
-            tooltip: 'Switch Theme',
-            icon: Icon(
-              themeProvider.isDark
-                  ? Icons.light_mode_outlined
-                  : Icons.dark_mode_outlined,
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
       body: isWide
           ? Row(
               children: [
@@ -87,65 +98,112 @@ class _HomeShellState extends State<HomeShell> {
                   selectedIndex: _selectedIndex,
                   onDestinationSelected: (idx) => setState(() => _selectedIndex = idx),
                   labelType: NavigationRailLabelType.all,
-                  indicatorColor: themeProvider.isDark
-                      ? KuriColors.darkLightGreenTint
-                      : KuriColors.lightGreen,
-                  destinations: const [
-                    NavigationRailDestination(
-                      icon: Icon(Icons.dashboard_outlined),
-                      selectedIcon: Icon(Icons.dashboard),
-                      label: Text('Dashboard'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(Icons.layers_outlined),
-                      selectedIcon: Icon(Icons.layers),
-                      label: Text('Schemes'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(Icons.casino_outlined),
-                      selectedIcon: Icon(Icons.casino),
-                      label: Text('Lucky Draw'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(Icons.settings_outlined),
-                      selectedIcon: Icon(Icons.settings),
-                      label: Text('Settings'),
-                    ),
-                  ],
+                  backgroundColor: themeProvider.isDark
+                      ? KuriColors.darkCard
+                      : KuriColors.card,
+                  indicatorColor: KuriColors.limeAccent,
+                  selectedIconTheme: const IconThemeData(color: KuriColors.forestDeep),
+                  selectedLabelTextStyle: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                    color: themeProvider.isDark
+                        ? KuriColors.limeAccent
+                        : KuriColors.forestDeep,
+                  ),
+                  destinations: _navItems
+                      .map(
+                        (item) => NavigationRailDestination(
+                          icon: Icon(item.icon),
+                          selectedIcon: Icon(item.selectedIcon),
+                          label: Text(item.label),
+                        ),
+                      )
+                      .toList(),
                 ),
                 const VerticalDivider(width: 1),
                 Expanded(child: pages[_selectedIndex]),
               ],
             )
-          : pages[_selectedIndex],
+          : SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 76),
+                child: pages[_selectedIndex],
+              ),
+            ),
       bottomNavigationBar: isWide
           ? null
-          : NavigationBar(
-              selectedIndex: _selectedIndex,
-              onDestinationSelected: (idx) => setState(() => _selectedIndex = idx),
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.dashboard_outlined),
-                  selectedIcon: Icon(Icons.dashboard),
-                  label: 'Dashboard',
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: KuriColors.forestDeep,
+                    borderRadius: BorderRadius.circular(999),
+                    boxShadow: [
+                      BoxShadow(
+                        color: KuriColors.forestDeep.withValues(alpha: 0.28),
+                        blurRadius: 20,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: List.generate(_navItems.length, (idx) {
+                      final item = _navItems[idx];
+                      final selected = _selectedIndex == idx;
+                      return GestureDetector(
+                        onTap: () => setState(() => _selectedIndex = idx),
+                        behavior: HitTestBehavior.opaque,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: selected ? 16 : 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: selected ? KuriColors.limeAccent : Colors.transparent,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                selected ? item.selectedIcon : item.icon,
+                                size: 20,
+                                color: selected
+                                    ? KuriColors.forestDeep
+                                    : Colors.white.withValues(alpha: 0.85),
+                              ),
+                              if (selected) ...[
+                                const SizedBox(width: 6),
+                                Text(
+                                  item.label,
+                                  style: const TextStyle(
+                                    color: KuriColors.forestDeep,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
                 ),
-                NavigationDestination(
-                  icon: Icon(Icons.layers_outlined),
-                  selectedIcon: Icon(Icons.layers),
-                  label: 'Schemes',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.casino_outlined),
-                  selectedIcon: Icon(Icons.casino),
-                  label: 'Lucky Draw',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.settings_outlined),
-                  selectedIcon: Icon(Icons.settings),
-                  label: 'Settings',
-                ),
-              ],
+              ),
             ),
     );
   }
+}
+
+class _NavItem {
+  final String label;
+  final IconData icon;
+  final IconData selectedIcon;
+  const _NavItem(this.label, this.icon, this.selectedIcon);
 }

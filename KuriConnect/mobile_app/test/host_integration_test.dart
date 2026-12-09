@@ -235,10 +235,12 @@ void main() {
       find.widgetWithText(TextField, 'Host Email'),
       'host@kuriconnect.local',
     );
+    await tester.ensureVisible(find.text('Sign In as Chitty Host'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Sign In as Chitty Host'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Welcome back, Green Crest Host'), findsOneWidget);
+    expect(find.text('Hello, Green Crest Host!'), findsOneWidget);
     expect(find.text('₹100000.00'), findsOneWidget);
 
     // 3. Open Lucky Draw tab & execute server-side draw
