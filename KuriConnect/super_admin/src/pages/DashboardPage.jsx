@@ -1,5 +1,4 @@
 import {
-  AlertTriangle,
   Building2,
   CheckCircle2,
   FileCheck2,
@@ -67,19 +66,19 @@ export function DashboardPage() {
     {
       label: 'Registered Chitty Hosts',
       value: kpis.totalHosts,
-      sub: `${kpis.activeHosts} active · ${kpis.pendingHosts} pending approval`,
+      sub: `${kpis.activeHosts} active hosts`,
       icon: Building2,
     },
     {
-      label: 'Pending Compliance Gates',
-      value: kpis.pendingComplianceCount,
-      sub: 'Requires legal & escrow sign-off',
+      label: 'Active Schemes',
+      value: kpis.activeSchemes,
+      sub: `${kpis.totalSchemes} total schemes`,
       icon: FileCheck2,
     },
     {
       label: 'Finalized Lucky Draws',
       value: kpis.finalizedDraws,
-      sub: `${kpis.pendingCancellations} cancellation requests pending`,
+      sub: `${kpis.pendingCancellations} audited cancellations`,
       icon: Sparkles,
     },
   ];
@@ -139,7 +138,18 @@ export function DashboardPage() {
             </div>
           </div>
           <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            {charts.collectionTrend.length === 0 ? (
+              <div
+                className="h-full flex items-center justify-center rounded-xl border text-xs"
+                style={{
+                  borderColor: 'var(--kc-border)',
+                  color: 'var(--kc-secondary-text)',
+                }}
+              >
+                No installment cycle collection data recorded yet.
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={charts.collectionTrend}>
                 <defs>
                   <linearGradient id="kcGreenFill" x1="0" y1="0" x2="0" y2="1">
@@ -179,6 +189,7 @@ export function DashboardPage() {
                 />
               </AreaChart>
             </ResponsiveContainer>
+            )}
           </div>
         </div>
 
@@ -188,25 +199,37 @@ export function DashboardPage() {
             Configurable Auction, Draw &amp; Hybrid schemes
           </p>
           <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={charts.modeBreakdown}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8E2" vertical={false} />
-                <XAxis dataKey="mode" tick={{ fontSize: 12, fill: '#64748B' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#64748B' }} />
-                <Tooltip
-                  contentStyle={{
-                    borderRadius: '12px',
-                    borderColor: '#E2E8E2',
-                    fontSize: '12px',
-                  }}
-                />
-                <Bar dataKey="count" name="Schemes" radius={[8, 8, 0, 0]}>
-                  {charts.modeBreakdown.map((entry, idx) => (
-                    <Cell key={entry.mode} fill={GREEN_PALETTE[idx % GREEN_PALETTE.length]} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+            {kpis.totalSchemes === 0 ? (
+              <div
+                className="h-full flex items-center justify-center rounded-xl border text-xs"
+                style={{
+                  borderColor: 'var(--kc-border)',
+                  color: 'var(--kc-secondary-text)',
+                }}
+              >
+                No schemes created yet.
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={charts.modeBreakdown}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8E2" vertical={false} />
+                  <XAxis dataKey="mode" tick={{ fontSize: 12, fill: '#64748B' }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#64748B' }} />
+                  <Tooltip
+                    contentStyle={{
+                      borderRadius: '12px',
+                      borderColor: '#E2E8E2',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Bar dataKey="count" name="Schemes" radius={[8, 8, 0, 0]}>
+                    {charts.modeBreakdown.map((entry, idx) => (
+                      <Cell key={entry.mode} fill={GREEN_PALETTE[idx % GREEN_PALETTE.length]} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
       </div>
@@ -273,16 +296,6 @@ export function DashboardPage() {
           )}
         </div>
       </div>
-
-      {kpis.pendingComplianceCount > 0 && (
-        <div className="kc-card p-4 border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] flex items-center gap-3 text-sm">
-          <AlertTriangle className="w-5 h-5 shrink-0 text-[#D97706]" />
-          <span>
-            <strong>{kpis.pendingComplianceCount}</strong> scheme(s) are awaiting legal &amp;
-            administrative compliance approval before live draws/auctions can operate.
-          </span>
-        </div>
-      )}
     </div>
   );
 }

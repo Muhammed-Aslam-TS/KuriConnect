@@ -57,16 +57,6 @@ const listHostsQuerySchema = z.object({
   kycStatus: z.enum(Object.values(KYC_STATUS)).optional(),
 });
 
-const updateHostStatusSchema = z
-  .object({
-    status: z.enum(Object.values(USER_STATUS)).optional(),
-    kycStatus: z.enum(Object.values(KYC_STATUS)).optional(),
-    kycNotes: z.string().trim().max(500).optional(),
-  })
-  .refine((data) => data.status || data.kycStatus || data.kycNotes !== undefined, {
-    message: 'At least one of status, kycStatus, or kycNotes must be provided',
-  });
-
 // Public Auth Routes (Chitty Host registration + Super Admin/Host login)
 router.post(
   '/register-host',
@@ -113,24 +103,13 @@ router.post(
   asyncHandler(authController.changePassword)
 );
 
-// Super Admin Governance Routes for Host Onboarding & Verification
+// Super Admin Read-Only Host List
 router.get(
   '/admin/hosts',
   authenticateJWT,
   requireRole(ROLES.SUPER_ADMIN),
   validateRequest({ query: listHostsQuerySchema }),
   asyncHandler(authController.listHosts)
-);
-
-router.patch(
-  '/admin/hosts/:hostId/status',
-  authenticateJWT,
-  requireRole(ROLES.SUPER_ADMIN),
-  validateRequest({
-    params: z.object({ hostId: objectIdSchema }),
-    body: updateHostStatusSchema,
-  }),
-  asyncHandler(authController.updateHostStatus)
 );
 
 export default router;

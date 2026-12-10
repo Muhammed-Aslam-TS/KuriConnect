@@ -10,6 +10,11 @@ export async function getReferenceData(_req, res) {
   res.status(200).json({ success: true, data });
 }
 
+export async function listPlans(_req, res) {
+  const plans = await hostService.listActivePremiumPlans();
+  res.status(200).json({ success: true, data: { plans } });
+}
+
 export async function listSchemes(req, res) {
   const schemes = await hostService.listHostSchemes(req.user._id, req.validatedQuery || {});
   res.status(200).json({ success: true, data: { schemes } });

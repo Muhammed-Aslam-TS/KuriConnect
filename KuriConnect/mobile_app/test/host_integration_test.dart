@@ -78,6 +78,14 @@ void main() {
                 'totalPortfolioValue': '100000.00',
                 'totalCollected': '20000.00',
               },
+              'cycleTrend': [
+                {
+                  'cycleNumber': 1,
+                  'label': 'C1',
+                  'collected': 20000,
+                  'expected': 20000,
+                },
+              ],
             },
           }),
           200,

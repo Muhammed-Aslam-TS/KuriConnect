@@ -7,6 +7,7 @@ import { DashboardPage } from './pages/DashboardPage.jsx';
 import { DrawsAndCancellationsPage } from './pages/DrawsAndCancellationsPage.jsx';
 import { HostsPage } from './pages/HostsPage.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
+import { PremiumPlansPage } from './pages/PremiumPlansPage.jsx';
 import { RulesAndTemplatesPage } from './pages/RulesAndTemplatesPage.jsx';
 import { SchemesCompliancePage } from './pages/SchemesCompliancePage.jsx';
 
@@ -42,6 +43,7 @@ export function App() {
               }
             >
               <Route index element={<DashboardPage />} />
+              <Route path="plans" element={<PremiumPlansPage />} />
               <Route path="hosts" element={<HostsPage />} />
               <Route path="schemes" element={<SchemesCompliancePage />} />
               <Route path="draws" element={<DrawsAndCancellationsPage />} />

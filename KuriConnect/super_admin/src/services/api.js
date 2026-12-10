@@ -144,34 +144,14 @@ export const adminApi = {
     const qs = new URLSearchParams(params).toString();
     return apiRequest(`/auth/admin/hosts${qs ? `?${qs}` : ''}`);
   },
-  updateHostStatus: (hostId, body) =>
-    apiRequest(`/auth/admin/hosts/${hostId}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify(body),
-    }),
   listSchemes: (params = {}) => {
     const qs = new URLSearchParams(params).toString();
     return apiRequest(`/admin/schemes${qs ? `?${qs}` : ''}`);
   },
-  reviewSchemeCompliance: (schemeId, body) =>
-    apiRequest(`/admin/schemes/${schemeId}/compliance-review`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
   listComplianceChecks: (schemeId) =>
     apiRequest(`/admin/compliance-checks${schemeId ? `?schemeId=${schemeId}` : ''}`),
   listJurisdictions: () => apiRequest('/admin/jurisdictions'),
-  upsertJurisdiction: (code, body) =>
-    apiRequest(`/admin/jurisdictions/${encodeURIComponent(code)}`, {
-      method: 'PUT',
-      body: JSON.stringify(body),
-    }),
   listTemplates: () => apiRequest('/admin/templates'),
-  createTemplate: (body) =>
-    apiRequest('/admin/templates', {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
   listDrawSessions: (params = {}) => {
     const qs = new URLSearchParams(params).toString();
     return apiRequest(`/admin/draws${qs ? `?${qs}` : ''}`);
@@ -180,10 +160,20 @@ export const adminApi = {
     const qs = new URLSearchParams(params).toString();
     return apiRequest(`/admin/cancellations${qs ? `?${qs}` : ''}`);
   },
-  resolveCancellation: (requestId, body) =>
-    apiRequest(`/admin/cancellations/${requestId}/resolve`, {
+  listPlans: () => apiRequest('/admin/plans'),
+  createPlan: (body) =>
+    apiRequest('/admin/plans', {
       method: 'POST',
       body: JSON.stringify(body),
+    }),
+  updatePlan: (planId, body) =>
+    apiRequest(`/admin/plans/${planId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  deletePlan: (planId) =>
+    apiRequest(`/admin/plans/${planId}`, {
+      method: 'DELETE',
     }),
   listAuditLogs: (params = {}) => {
     const qs = new URLSearchParams(params).toString();

@@ -72,7 +72,9 @@ class DashboardScreen extends StatelessWidget {
                           ),
                     ),
                     Text(
-                      '${user?.businessName ?? 'Chitty Host'} · ${user?.jurisdiction ?? 'IN-KL'}',
+                      user?.jurisdiction.isNotEmpty == true
+                          ? '${user?.businessName ?? ''} · ${user!.jurisdiction}'
+                          : (user?.businessName ?? 'Chitty Host'),
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: isDark
@@ -315,9 +317,10 @@ class DashboardScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
 
-          // Analytics Bar Chart Card (matching Screen 3)
+          // Analytics Bar Chart Card (live backend data)
           CycleAnalyticsCard(
             schemes: host.schemes,
+            cycleTrend: host.cycleTrend,
             totalCollected: '${kpis['totalCollected'] ?? '0.00'}',
             onOpenLuckyDraw: onOpenLuckyDraw,
           ),

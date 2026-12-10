@@ -61,7 +61,7 @@ export async function verifyDraw(req, res) {
 }
 
 export async function submitCancellationRequest(req, res) {
-  const cancellationRequest = await luckyDrawService.requestDrawCancellation(
+  const result = await luckyDrawService.requestDrawCancellation(
     req.user,
     req.params.drawSessionId,
     req.body,
@@ -69,8 +69,8 @@ export async function submitCancellationRequest(req, res) {
   );
   res.status(201).json({
     success: true,
-    message: 'Draw cancellation request submitted for Super Admin review',
-    data: { cancellationRequest },
+    message: 'Draw cancelled with audit trail; cycle reopened for corrective draw',
+    data: result,
   });
 }
 

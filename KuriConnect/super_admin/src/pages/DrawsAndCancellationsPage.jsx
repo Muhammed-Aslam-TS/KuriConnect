@@ -1,12 +1,4 @@
-import {
-  CheckCircle2,
-  Download,
-  FileText,
-  Search,
-  ShieldCheck,
-  Sparkles,
-  XCircle,
-} from 'lucide-react';
+import { Download, Eye, FileText, Search, ShieldCheck, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { StatusBadge } from '../components/StatusBadge.jsx';
 import { adminApi } from '../services/api.js';
@@ -37,23 +29,6 @@ export function DrawsAndCancellationsPage() {
   useEffect(() => {
     loadData();
   }, []);
-
-  async function handleResolve(requestId, decision) {
-    setBusyId(requestId);
-    setFeedback('');
-    try {
-      await adminApi.resolveCancellation(requestId, {
-        decision,
-        reviewNotes: `Reviewed via Super Admin Console (${decision})`,
-      });
-      setFeedback(`Cancellation request marked as ${decision}.`);
-      await loadData();
-    } catch (err) {
-      setFeedback(err.message);
-    } finally {
-      setBusyId('');
-    }
-  }
 
   async function handleVerify(drawSessionId) {
     setBusyId(drawSessionId);
@@ -90,21 +65,30 @@ export function DrawsAndCancellationsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="font-display font-bold text-2xl">
-            Lucky Draws, Reports &amp; Cancellations
+            Lucky Draws &amp; Audit Reports
           </h2>
           <p className="text-sm" style={{ color: 'var(--kc-secondary-text)' }}>
-            Immutable server-selected Lucky Draw history, SHA-256 verification, PDF/CSV report
-            exports, and cancellation audits.
+            Read-only view of immutable server-selected Lucky Draw results, SHA-256 verification,
+            and downloadable reports.
           </p>
         </div>
 
-        <button
-          onClick={() => adminApi.exportAllDrawsCsv()}
-          className="kc-btn-primary inline-flex items-center gap-2 px-4 py-2 text-xs self-start"
-        >
-          <Download className="w-4 h-4" />
-          <span>Export All Draws (CSV)</span>
-        </button>
+        <div className="flex items-center gap-2 self-start">
+          <span
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold"
+            style={{ backgroundColor: 'var(--kc-light-green)', color: 'var(--kc-primary-green)' }}
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>Read-Only Access</span>
+          </span>
+          <button
+            onClick={() => adminApi.exportAllDrawsCsv()}
+            className="kc-btn-primary inline-flex items-center gap-2 px-4 py-2 text-xs"
+          >
+            <Download className="w-4 h-4" />
+            <span>Export All (CSV)</span>
+          </button>
+        </div>
       </div>
 
       {feedback && (
@@ -260,7 +244,7 @@ export function DrawsAndCancellationsPage() {
 
       <div className="kc-card p-5 space-y-4">
         <h3 className="font-display font-bold text-base">
-          Draw Cancellation &amp; Correction Requests
+          Audited Cancellation History
         </h3>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -271,21 +255,20 @@ export function DrawsAndCancellationsPage() {
               >
                 <th className="py-3 pr-4">Draw Session</th>
                 <th className="py-3 px-4">Scheme</th>
-                <th className="py-3 px-4">Requested By</th>
+                <th className="py-3 px-4">Host</th>
                 <th className="py-3 px-4">Reason</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 pl-4 text-right">Action</th>
+                <th className="py-3 pl-4">Status</th>
               </tr>
             </thead>
             <tbody>
               {cancellations.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={5}
                     className="py-8 text-center text-xs"
                     style={{ color: 'var(--kc-secondary-text)' }}
                   >
-                    No cancellation requests submitted.
+                    No cancellation records logged.
                   </td>
                 </tr>
               ) : (
@@ -304,34 +287,8 @@ export function DrawsAndCancellationsPage() {
                       <div className="font-semibold">{req.reasonCode}</div>
                       <div style={{ color: 'var(--kc-secondary-text)' }}>{req.reasonDetails}</div>
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 pl-4">
                       <StatusBadge value={req.status} />
-                    </td>
-                    <td className="py-3.5 pl-4 text-right">
-                      {req.status === 'PENDING_SUPER_ADMIN' ? (
-                        <div className="inline-flex gap-2">
-                          <button
-                            disabled={busyId === req._id}
-                            onClick={() => handleResolve(req._id, 'APPROVED')}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#166534] hover:bg-[#15803D] text-white"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Approve</span>
-                          </button>
-                          <button
-                            disabled={busyId === req._id}
-                            onClick={() => handleResolve(req._id, 'REJECTED')}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#FEE2E2] hover:bg-[#FECACA] text-[#B91C1C]"
-                          >
-                            <XCircle className="w-3.5 h-3.5" />
-                            <span>Reject</span>
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-xs" style={{ color: 'var(--kc-secondary-text)' }}>
-                          Resolved
-                        </span>
-                      )}
                     </td>
                   </tr>
                 ))

@@ -181,7 +181,11 @@ class _SchemeDetailScreenState extends State<SchemeDetailScreen>
                   '${rec.fullName} (${rec.memberNumber})',
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
-                subtitle: Text('Paid ₹${rec.amountPaid} / ₹${rec.amountDue}'),
+                subtitle: Text(
+                  rec.dueDate != null
+                      ? 'Paid ₹${rec.amountPaid} / ₹${rec.amountDue} · Due ${rec.dueDate!.toLocal().toString().split(' ').first}'
+                      : 'Paid ₹${rec.amountPaid} / ₹${rec.amountDue}',
+                ),
                 trailing: rec.paymentStatus == 'PAID'
                     ? const StatusBadge(value: 'PAID')
                     : OutlinedButton(
@@ -345,6 +349,8 @@ class _SchemeDetailScreenState extends State<SchemeDetailScreen>
                 ),
                 _ruleRow('Prize Formula', s.prizeCalculationFormula),
                 _ruleRow('Commission Rate', '${s.commissionPercent}%'),
+                _ruleRow('Service Charge', '₹${s.serviceCharge}'),
+                _ruleRow('Monthly Due Day', 'Day ${s.paymentDueDayOfMonth} of month'),
                 _ruleRow('Require Zero Arrears', s.requireZeroArrears ? 'Yes' : 'No'),
                 _ruleRow(
                   'Duplicate Winners Allowed',

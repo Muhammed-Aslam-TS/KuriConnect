@@ -227,13 +227,14 @@ export async function evaluateEligibleMembers(scheme, cycleNumber) {
 function calculateDrawPrizeAmount(scheme) {
   const totalValue = Number(decimalToString(scheme.totalValue) || 0);
   const commissionPct = Number(decimalToString(scheme.commissionPercent) || 0);
+  const serviceCharge = Number(decimalToString(scheme.serviceCharge) || 0);
   const formula = scheme.rules?.prizeCalculationFormula || PRIZE_FORMULAS.FIXED_POOL;
 
   const hostCommission = (totalValue * commissionPct) / 100;
   if (formula === PRIZE_FORMULAS.FIXED_POOL || formula === PRIZE_FORMULAS.FIXED_DEDUCTION_DIVIDEND) {
-    return Math.max(0, totalValue - hostCommission);
+    return Math.max(0, totalValue - hostCommission - serviceCharge);
   }
-  return Math.max(0, totalValue - hostCommission);
+  return Math.max(0, totalValue - hostCommission - serviceCharge);
 }
 
 export async function getEligibleMembersForDraw(hostUser, schemeId, cycleParam, req = null) {
@@ -532,16 +533,17 @@ export async function requestDrawCancellation(
     throw new AppError('Draw session not found', 404, ERROR_CODES.NOT_FOUND);
   }
   if (session.hostId.toString() !== hostUser._id.toString()) {
-    throw new AppError('Only the owning host can request cancellation', 403, ERROR_CODES.FORBIDDEN);
+    throw new AppError('Only the owning host can cancel a draw', 403, ERROR_CODES.FORBIDDEN);
   }
   if (session.status !== DRAW_STATUS.FINALIZED) {
     throw new AppError(
-      `Cannot request cancellation for a draw with status ${session.status}`,
+      `Cannot cancel a draw with status ${session.status}`,
       400,
       ERROR_CODES.VALIDATION_ERROR
     );
   }
 
+  const now = new Date();
   const cancellation = await DrawCancellationRequest.create({
     drawSessionId: session.drawSessionId,
     schemeId: session.schemeId,
@@ -549,7 +551,54 @@ export async function requestDrawCancellation(
     reasonCode,
     reasonDetails,
     evidenceUrls,
+    status: CANCELLATION_STATUS.APPROVED,
+    reviewedBy: hostUser._id,
+    reviewNotes: 'Audited self-service host cancellation',
+    reviewedAt: now,
   });
+
+  await DrawSession.updateOne(
+    { _id: session._id },
+    {
+      $set: {
+        status: DRAW_STATUS.CANCELLED,
+        cancellationRequestId: cancellation._id,
+        cancelledAt: now,
+        cancelledBy: hostUser._id,
+      },
+    },
+    { allowCancellationTransition: true }
+  );
+
+  // Revert member's hasWon ONLY if they don't have another finalized draw/auction win
+  const winnerId = session.winner.memberId;
+  const [otherDrawWin, otherAuctionWin] = await Promise.all([
+    DrawSession.findOne({
+      schemeId: session.schemeId,
+      'winner.memberId': winnerId,
+      status: DRAW_STATUS.FINALIZED,
+      _id: { $ne: session._id },
+    }),
+    Auction.findOne({
+      schemeId: session.schemeId,
+      'winner.memberId': winnerId,
+      status: 'FINALIZED',
+    }),
+  ]);
+
+  if (!otherDrawWin && !otherAuctionWin) {
+    await Member.updateOne(
+      { _id: winnerId },
+      {
+        $set: {
+          hasWon: false,
+          wonCycle: null,
+          wonSessionId: null,
+          wonSource: null,
+        },
+      }
+    );
+  }
 
   await appendDrawAuditLog({
     eventType: DRAW_AUDIT_EVENTS.CANCELLATION_REQUESTED,
@@ -561,7 +610,34 @@ export async function requestDrawCancellation(
     payloadSnapshot: { requestId: cancellation._id.toString(), reasonCode, reasonDetails },
   });
 
-  return cancellation;
+  await appendDrawAuditLog({
+    eventType: DRAW_AUDIT_EVENTS.CANCELLATION_APPROVED,
+    drawSessionId: session.drawSessionId,
+    schemeId: session.schemeId,
+    actorId: hostUser._id,
+    actorRole: hostUser.role,
+    req,
+    payloadSnapshot: {
+      requestId: cancellation._id.toString(),
+      originalWinnerPreserved: session.winner.memberNumber,
+    },
+  });
+
+  await appendDrawAuditLog({
+    eventType: DRAW_AUDIT_EVENTS.CORRECTION_ISSUED,
+    drawSessionId: session.drawSessionId,
+    schemeId: session.schemeId,
+    actorId: hostUser._id,
+    actorRole: hostUser.role,
+    req,
+    payloadSnapshot: {
+      cycleNumber: session.cycleNumber,
+      message: 'Cycle reopened for corrective Lucky Draw execution',
+    },
+  });
+
+  const updatedSession = await DrawSession.findById(session._id);
+  return { cancellationRequest: cancellation, drawSession: updatedSession };
 }
 
 /**

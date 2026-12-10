@@ -1,6 +1,7 @@
 import {
   Activity,
   Building2,
+  Crown,
   FileCheck2,
   Landmark,
   LayoutDashboard,
@@ -20,10 +21,11 @@ import { useTheme } from '../context/ThemeContext.jsx';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/hosts', label: 'Chitty Hosts', icon: Building2 },
-  { to: '/schemes', label: 'Schemes & Compliance', icon: FileCheck2 },
-  { to: '/draws', label: 'Lucky Draws & Cancellations', icon: Sparkles },
-  { to: '/rules', label: 'Jurisdictions & Templates', icon: Scale },
+  { to: '/plans', label: 'Premium Plans', icon: Crown },
+  { to: '/hosts', label: 'Chitty Hosts (View)', icon: Building2 },
+  { to: '/schemes', label: 'Schemes (View)', icon: FileCheck2 },
+  { to: '/draws', label: 'Lucky Draws (View)', icon: Sparkles },
+  { to: '/rules', label: 'Rules & Templates', icon: Scale },
   { to: '/audit-logs', label: 'Audit Logs', icon: Activity },
 ];
 
@@ -85,7 +87,7 @@ export function Layout() {
         <div className="px-3 py-2.5 rounded-xl bg-white/10 border border-white/15">
           <div className="flex items-center gap-2 text-xs text-[#DCFCE7] font-semibold">
             <ShieldCheck className="w-4 h-4" />
-            <span>Governance Mode Active</span>
+            <span>Read-Only Audit + Plans</span>
           </div>
           <p className="text-xs text-white/75 mt-1 truncate">{user?.email}</p>
         </div>

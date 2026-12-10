@@ -123,6 +123,13 @@ export const CANCELLATION_STATUS = Object.freeze({
   REJECTED: 'REJECTED',
 });
 
+export const BILLING_CYCLES = Object.freeze({
+  MONTHLY: 'MONTHLY',
+  QUARTERLY: 'QUARTERLY',
+  YEARLY: 'YEARLY',
+  LIFETIME: 'LIFETIME',
+});
+
 export const ERROR_CODES = Object.freeze({
   VALIDATION_ERROR: 'VALIDATION_ERROR',
   UNAUTHORIZED: 'UNAUTHORIZED',

@@ -22,6 +22,7 @@ router.use(authenticateJWT, requireRole(ROLES.CHITTY_HOST), requireVerifiedHost)
 
 router.get('/overview', asyncHandler(hostController.getOverview));
 router.get('/reference-data', asyncHandler(hostController.getReferenceData));
+router.get('/plans', asyncHandler(hostController.listPlans));
 
 router.get(
   '/schemes',
@@ -47,7 +48,9 @@ router.post(
       memberCapacity: z.coerce.number().int().min(2).max(500),
       totalCycles: z.coerce.number().int().min(1).max(500).optional(),
       installmentAmount: z.coerce.number().positive().optional(),
-      commissionPercent: z.coerce.number().min(0).max(20).default(5),
+      commissionPercent: z.coerce.number().min(0).max(20).optional().default(0),
+      serviceCharge: z.coerce.number().min(0).optional().default(0),
+      paymentDueDayOfMonth: z.coerce.number().int().min(1).max(31).optional().default(10),
       templateId: objectIdSchema.optional(),
       rules: z
         .object({

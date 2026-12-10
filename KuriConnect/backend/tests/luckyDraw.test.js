@@ -15,31 +15,33 @@ resetEnvCache();
 
 const { connectDatabase, disconnectDatabase } = await import('../src/config/db.js');
 const { createApp } = await import('../src/app.js');
-const { DrawAuditLog, DrawSession, Member, User, ensureAllIndexes } = await import(
+const { DrawAuditLog, DrawSession, Member, Scheme, User, ensureAllIndexes } = await import(
   '../src/models/index.js'
 );
 const { seedReferenceData } = await import('../src/scripts/seedDatabase.js');
 const {
   CANCELLATION_REASON_CODES,
-  CANCELLATION_STATUS,
+  COMPLIANCE_STATUS,
   DRAW_AUDIT_EVENTS,
   DRAW_STATUS,
   KYC_STATUS,
   ROLES,
+  SCHEME_MODES,
+  SCHEME_STATUS,
   USER_STATUS,
 } = await import('../src/config/constants.js');
+const { toDecimal128 } = await import('../src/utils/decimal.js');
 
 const app = createApp();
 
-describe('Phase 5: Lucky Draw Backend APIs, CSPRNG Security, Anti-Respin & Cancellation', () => {
-  let adminToken = '';
+describe('Phase 5: Lucky Draw Backend APIs, CSPRNG Security, Anti-Respin & Audited Cancellation', () => {
   let hostToken = '';
+  let hostUser;
   let schemeId = '';
+  let draftSchemeId = '';
   let m1Id = '';
   let m2Id = '';
-  let m3Id = '';
   let cycle1DrawSessionId = '';
-  let cancellationRequestId = '';
 
   before(async () => {
     await connectDatabase(process.env.MONGODB_URI);
@@ -49,16 +51,7 @@ describe('Phase 5: Lucky Draw Backend APIs, CSPRNG Security, Anti-Respin & Cance
 
     const passwordHash = await bcrypt.hash('LuckyDraw!2026', 10);
 
-    await User.create({
-      email: 'draw.admin@kuriconnect.local',
-      phone: '+919777777771',
-      passwordHash,
-      role: ROLES.SUPER_ADMIN,
-      fullName: 'Draw Admin',
-      status: USER_STATUS.ACTIVE,
-    });
-
-    await User.create({
+    hostUser = await User.create({
       email: 'draw.host@kuriconnect.local',
       phone: '+919777777772',
       passwordHash,
@@ -72,17 +65,27 @@ describe('Phase 5: Lucky Draw Backend APIs, CSPRNG Security, Anti-Respin & Cance
       },
     });
 
-    const aRes = await request(app).post('/api/v1/auth/login').send({
-      email: 'draw.admin@kuriconnect.local',
-      password: 'LuckyDraw!2026',
-    });
-    adminToken = aRes.body.data.tokens.accessToken;
-
     const hRes = await request(app).post('/api/v1/auth/login').send({
       email: 'draw.host@kuriconnect.local',
       password: 'LuckyDraw!2026',
     });
     hostToken = hRes.body.data.tokens.accessToken;
+
+    const draftScheme = await Scheme.create({
+      schemeCode: 'KC-DRAFT-LOCKED',
+      hostId: hostUser._id,
+      title: 'Locked Draft Scheme',
+      mode: SCHEME_MODES.DRAW,
+      jurisdiction: 'IN-KL',
+      totalValue: toDecimal128('50000.00'),
+      memberCapacity: 5,
+      totalCycles: 5,
+      installmentAmount: toDecimal128('10000.00'),
+      complianceStatus: COMPLIANCE_STATUS.DRAFT,
+      status: SCHEME_STATUS.DRAFT,
+      liveOperationsEnabled: false,
+    });
+    draftSchemeId = draftScheme._id.toString();
 
     const sRes = await request(app)
       .post('/api/v1/host/schemes')
@@ -114,11 +117,10 @@ describe('Phase 5: Lucky Draw Backend APIs, CSPRNG Security, Anti-Respin & Cance
       .send({ memberNumber: 'M-002', fullName: 'Dev Nair', phone: '+919800000002' });
     m2Id = m2.body.data.member._id;
 
-    const m3 = await request(app)
+    await request(app)
       .post(`/api/v1/host/schemes/${schemeId}/members`)
       .set('Authorization', `Bearer ${hostToken}`)
       .send({ memberNumber: 'M-003', fullName: 'Sara Thomas', phone: '+919800000003' });
-    m3Id = m3.body.data.member._id;
 
     // Pay Cycle 1 for M-001 and M-002; leave M-003 unpaid for Cycle 1
     await request(app)
@@ -136,40 +138,22 @@ describe('Phase 5: Lucky Draw Backend APIs, CSPRNG Security, Anti-Respin & Cance
     await disconnectDatabase();
   });
 
-  it('blocks Lucky Draw execution until compliance gate is approved and logs attempt', async () => {
+  it('blocks Lucky Draw execution on a non-active/locked scheme and logs attempt', async () => {
     const res = await request(app)
-      .post(`/api/v1/host/schemes/${schemeId}/lucky-draw/execute`)
+      .post(`/api/v1/host/schemes/${draftSchemeId}/lucky-draw/execute`)
       .set('Authorization', `Bearer ${hostToken}`)
       .send({ cycleNumber: 1, idempotencyKey: 'blocked-attempt-1' });
     assert.equal(res.status, 403);
     assert.equal(res.body.error.code, 'COMPLIANCE_GATE_BLOCKED');
 
     const audit = await DrawAuditLog.findOne({
-      schemeId,
+      schemeId: draftSchemeId,
       eventType: DRAW_AUDIT_EVENTS.COMPLIANCE_GATE_BLOCKED,
     });
     assert.ok(audit);
   });
 
-  it('evaluates eligibility dynamically and executes server-side CSPRNG draw after approval', async () => {
-    await request(app)
-      .post(`/api/v1/host/schemes/${schemeId}/submit-compliance`)
-      .set('Authorization', `Bearer ${hostToken}`);
-
-    await request(app)
-      .post(`/api/v1/admin/schemes/${schemeId}/compliance-review`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        legalPermitNumber: 'KL-DRW-2026-88',
-        checklist: {
-          hostKycVerified: true,
-          schemeAgreementSigned: true,
-          jurisdictionDrawPermitted: true,
-          escrowOrSecurityDepositVerified: true,
-        },
-        decision: 'APPROVED',
-      });
-
+  it('evaluates eligibility dynamically and executes server-side CSPRNG draw immediately on active scheme', async () => {
     const eligRes = await request(app)
       .get(`/api/v1/host/schemes/${schemeId}/lucky-draw/eligible-members?cycle=1`)
       .set('Authorization', `Bearer ${hostToken}`);
@@ -230,7 +214,7 @@ describe('Phase 5: Lucky Draw Backend APIs, CSPRNG Security, Anti-Respin & Cance
     assert.equal(verifyRes.body.data.checks.auditChainValid, true);
   });
 
-  it('supports host cancellation request, Super Admin approval, audit preservation, and corrective draw', async () => {
+  it('supports audited host cancellation without admin approval, preserving snapshot and enabling corrective draw', async () => {
     const cancelRes = await request(app)
       .post(`/api/v1/host/lucky-draw/${cycle1DrawSessionId}/cancellation-request`)
       .set('Authorization', `Bearer ${hostToken}`)
@@ -239,17 +223,7 @@ describe('Phase 5: Lucky Draw Backend APIs, CSPRNG Security, Anti-Respin & Cance
         reasonDetails: 'Member cheque bounced during bank clearing window.',
       });
     assert.equal(cancelRes.status, 201);
-    cancellationRequestId = cancelRes.body.data.cancellationRequest._id;
-
-    const resolveRes = await request(app)
-      .post(`/api/v1/admin/cancellations/${cancellationRequestId}/resolve`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        decision: CANCELLATION_STATUS.APPROVED,
-        reviewNotes: 'Bank return memo verified by Super Admin',
-      });
-    assert.equal(resolveRes.status, 200);
-    assert.equal(resolveRes.body.data.drawSession.status, DRAW_STATUS.CANCELLED);
+    assert.equal(cancelRes.body.data.drawSession.status, DRAW_STATUS.CANCELLED);
 
     // Original winner snapshot remains preserved on cancelled session
     const cancelledDoc = await DrawSession.findOne({ drawSessionId: cycle1DrawSessionId });

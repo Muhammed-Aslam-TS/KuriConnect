@@ -63,6 +63,8 @@ class SchemeModel {
   final int currentCycle;
   final String installmentAmount;
   final String commissionPercent;
+  final String serviceCharge;
+  final int paymentDueDayOfMonth;
   final String complianceStatus;
   final bool liveOperationsEnabled;
   final String status;
@@ -82,6 +84,8 @@ class SchemeModel {
     required this.currentCycle,
     required this.installmentAmount,
     required this.commissionPercent,
+    this.serviceCharge = '0.00',
+    this.paymentDueDayOfMonth = 10,
     required this.complianceStatus,
     required this.liveOperationsEnabled,
     required this.status,
@@ -103,7 +107,9 @@ class SchemeModel {
       totalCycles: (json['totalCycles'] as num?)?.toInt() ?? 0,
       currentCycle: (json['currentCycle'] as num?)?.toInt() ?? 1,
       installmentAmount: (json['installmentAmount'] ?? '0').toString(),
-      commissionPercent: (json['commissionPercent'] ?? '5.00').toString(),
+      commissionPercent: (json['commissionPercent'] ?? '0.00').toString(),
+      serviceCharge: (json['serviceCharge'] ?? '0.00').toString(),
+      paymentDueDayOfMonth: (json['paymentDueDayOfMonth'] as num?)?.toInt() ?? 10,
       complianceStatus: (json['complianceStatus'] ?? 'DRAFT').toString(),
       liveOperationsEnabled: json['liveOperationsEnabled'] == true,
       status: (json['status'] ?? 'DRAFT').toString(),
@@ -156,6 +162,7 @@ class InstallmentRecord {
   final String paymentStatus;
   final String amountDue;
   final String amountPaid;
+  final DateTime? dueDate;
 
   InstallmentRecord({
     required this.memberId,
@@ -164,6 +171,7 @@ class InstallmentRecord {
     required this.paymentStatus,
     required this.amountDue,
     required this.amountPaid,
+    this.dueDate,
   });
 
   factory InstallmentRecord.fromJson(Map<String, dynamic> json) {
@@ -174,6 +182,9 @@ class InstallmentRecord {
       paymentStatus: (json['paymentStatus'] ?? 'UNPAID').toString(),
       amountDue: (json['amountDue'] ?? '0.00').toString(),
       amountPaid: (json['amountPaid'] ?? '0.00').toString(),
+      dueDate: json['dueDate'] != null
+          ? DateTime.tryParse(json['dueDate'].toString())
+          : null,
     );
   }
 }
@@ -212,6 +223,31 @@ class AuctionModel {
   }
 }
 
+class CycleTrendPoint {
+  final int cycleNumber;
+  final String label;
+  final double collected;
+  final double expected;
+
+  CycleTrendPoint({
+    required this.cycleNumber,
+    required this.label,
+    required this.collected,
+    required this.expected,
+  });
+
+  double get ratio => expected > 0 ? (collected / expected).clamp(0.0, 1.0) : 0.0;
+
+  factory CycleTrendPoint.fromJson(Map<String, dynamic> json) {
+    return CycleTrendPoint(
+      cycleNumber: (json['cycleNumber'] as num?)?.toInt() ?? 1,
+      label: (json['label'] ?? 'C1').toString(),
+      collected: (json['collected'] as num?)?.toDouble() ?? 0.0,
+      expected: (json['expected'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+}
+
 class JurisdictionRuleModel {
   final String code;
   final String name;
@@ -233,6 +269,52 @@ class JurisdictionRuleModel {
           .map((e) => e.toString())
           .toList(),
       maxCommissionPercent: (json['maxCommissionPercent'] ?? '5.00').toString(),
+    );
+  }
+}
+
+class PremiumPlanModel {
+  final String id;
+  final String planCode;
+  final String name;
+  final String description;
+  final String price;
+  final String currency;
+  final String billingCycle;
+  final int maxActiveSchemes;
+  final int maxMembersPerScheme;
+  final List<String> features;
+  final bool isPopular;
+
+  PremiumPlanModel({
+    required this.id,
+    required this.planCode,
+    required this.name,
+    required this.description,
+    required this.price,
+    required this.currency,
+    required this.billingCycle,
+    required this.maxActiveSchemes,
+    required this.maxMembersPerScheme,
+    required this.features,
+    required this.isPopular,
+  });
+
+  factory PremiumPlanModel.fromJson(Map<String, dynamic> json) {
+    return PremiumPlanModel(
+      id: (json['_id'] ?? '').toString(),
+      planCode: (json['planCode'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      description: (json['description'] ?? '').toString(),
+      price: (json['price'] ?? '0.00').toString(),
+      currency: (json['currency'] ?? 'INR').toString(),
+      billingCycle: (json['billingCycle'] ?? 'MONTHLY').toString(),
+      maxActiveSchemes: (json['maxActiveSchemes'] as num?)?.toInt() ?? 5,
+      maxMembersPerScheme: (json['maxMembersPerScheme'] as num?)?.toInt() ?? 50,
+      features: ((json['features'] as List<dynamic>?) ?? [])
+          .map((e) => e.toString())
+          .toList(),
+      isPopular: json['isPopular'] == true,
     );
   }
 }

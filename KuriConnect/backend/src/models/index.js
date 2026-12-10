@@ -7,6 +7,7 @@ import { DrawSession } from './DrawSession.js';
 import { Installment } from './Installment.js';
 import { JurisdictionRule } from './JurisdictionRule.js';
 import { Member } from './Member.js';
+import { PremiumPlan } from './PremiumPlan.js';
 import { RefreshToken } from './RefreshToken.js';
 import { Scheme } from './Scheme.js';
 import { SchemeTemplate } from './SchemeTemplate.js';
@@ -22,6 +23,7 @@ export {
   Installment,
   JurisdictionRule,
   Member,
+  PremiumPlan,
   RefreshToken,
   Scheme,
   SchemeTemplate,
@@ -42,6 +44,7 @@ export const ALL_MODELS = [
   DrawSession,
   DrawAuditLog,
   DrawCancellationRequest,
+  PremiumPlan,
 ];
 
 /**

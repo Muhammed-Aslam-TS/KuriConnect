@@ -18,7 +18,6 @@ const { createApp } = await import('../src/app.js');
 const { Scheme, User, ensureAllIndexes } = await import('../src/models/index.js');
 const { seedReferenceData } = await import('../src/scripts/seedDatabase.js');
 const {
-  COMPLIANCE_DECISIONS,
   COMPLIANCE_STATUS,
   KYC_STATUS,
   ROLES,
@@ -30,11 +29,12 @@ const { toDecimal128 } = await import('../src/utils/decimal.js');
 
 const app = createApp();
 
-describe('Phase 3 Backend: Super Admin Governance APIs', () => {
+describe('Phase 3 Backend: Super Admin Read-Only Views & Premium Plans Management', () => {
   let adminToken = '';
   let hostToken = '';
   let hostUser;
   let scheme;
+  let createdPlanId = '';
 
   before(async () => {
     await connectDatabase(process.env.MONGODB_URI);
@@ -78,9 +78,9 @@ describe('Phase 3 Backend: Super Admin Governance APIs', () => {
       totalCycles: 25,
       installmentAmount: toDecimal128('10000.00'),
       commissionPercent: toDecimal128('5.00'),
-      complianceStatus: COMPLIANCE_STATUS.PENDING_REVIEW,
-      status: SCHEME_STATUS.DRAFT,
-      liveOperationsEnabled: false,
+      complianceStatus: COMPLIANCE_STATUS.APPROVED,
+      status: SCHEME_STATUS.ACTIVE,
+      liveOperationsEnabled: true,
     });
 
     const adminLogin = await request(app).post('/api/v1/auth/login').send({
@@ -109,70 +109,79 @@ describe('Phase 3 Backend: Super Admin Governance APIs', () => {
     assert.equal(res.body.error.code, 'FORBIDDEN');
   });
 
-  it('returns KPIs and chart datasets on /api/v1/admin/overview', async () => {
-    const res = await request(app)
+  it('provides read-only overview, schemes, jurisdictions & templates without approval actions', async () => {
+    const overviewRes = await request(app)
       .get('/api/v1/admin/overview')
       .set('Authorization', `Bearer ${adminToken}`);
-    assert.equal(res.status, 200);
-    assert.equal(res.body.data.kpis.totalHosts, 1);
-    assert.equal(res.body.data.kpis.totalSchemes, 1);
-    assert.equal(res.body.data.kpis.pendingComplianceCount, 1);
-    assert.equal(res.body.data.kpis.totalPortfolioValue, '250000.00');
-  });
+    assert.equal(overviewRes.status, 200);
+    assert.equal(overviewRes.body.data.kpis.totalHosts, 1);
+    assert.equal(overviewRes.body.data.kpis.activeSchemes, 1);
+    assert.equal(overviewRes.body.data.kpis.totalPortfolioValue, '250000.00');
 
-  it('enforces checklist completion and approves scheme compliance to enable live operations', async () => {
-    const blockedRes = await request(app)
-      .post(`/api/v1/admin/schemes/${scheme._id}/compliance-review`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        legalPermitNumber: 'KL-2026-101',
-        checklist: {
-          hostKycVerified: true,
-          schemeAgreementSigned: false,
-          jurisdictionDrawPermitted: true,
-          escrowOrSecurityDepositVerified: true,
-        },
-        decision: COMPLIANCE_DECISIONS.APPROVED,
-      });
-    assert.equal(blockedRes.status, 400);
-    assert.equal(blockedRes.body.error.code, 'COMPLIANCE_GATE_BLOCKED');
-
-    const okRes = await request(app)
-      .post(`/api/v1/admin/schemes/${scheme._id}/compliance-review`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        legalPermitNumber: 'KL-2026-101',
-        checklist: {
-          hostKycVerified: true,
-          schemeAgreementSigned: true,
-          jurisdictionDrawPermitted: true,
-          escrowOrSecurityDepositVerified: true,
-        },
-        decision: COMPLIANCE_DECISIONS.APPROVED,
-        notes: 'All legal & escrow documents verified',
-      });
-    assert.equal(okRes.status, 200);
-    assert.equal(okRes.body.data.scheme.complianceStatus, COMPLIANCE_STATUS.APPROVED);
-    assert.equal(okRes.body.data.scheme.liveOperationsEnabled, true);
-  });
-
-  it('lists and updates jurisdiction rules and creates scheme templates', async () => {
     const jRes = await request(app)
       .get('/api/v1/admin/jurisdictions')
       .set('Authorization', `Bearer ${adminToken}`);
     assert.equal(jRes.status, 200);
     assert.equal(jRes.body.data.jurisdictions.length, 3);
 
-    const tplRes = await request(app)
+    // Approval/mutation endpoints on schemes and templates are disabled
+    const complianceActionRes = await request(app)
+      .post(`/api/v1/admin/schemes/${scheme._id}/compliance-review`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ decision: 'APPROVED' });
+    assert.equal(complianceActionRes.status, 404);
+
+    const templateCreateRes = await request(app)
       .post('/api/v1/admin/templates')
       .set('Authorization', `Bearer ${adminToken}`)
+      .send({ templateCode: 'TPL-1' });
+    assert.equal(templateCreateRes.status, 404);
+  });
+
+  it('allows Super Admin full CRUD management of Premium Plans', async () => {
+    const listSeeded = await request(app)
+      .get('/api/v1/admin/plans')
+      .set('Authorization', `Bearer ${adminToken}`);
+    assert.equal(listSeeded.status, 200);
+    assert.equal(listSeeded.body.data.plans.length, 3);
+
+    const createRes = await request(app)
+      .post('/api/v1/admin/plans')
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        templateCode: 'KURI-HYBRID-V1',
-        name: 'Hybrid Draw & Auction Kuri',
-        supportedModes: ['HYBRID', 'DRAW'],
-        agreementSummary: 'Auction with automatic server-side draw fallback.',
+        planCode: 'SCALE_PLUS',
+        name: 'Scale Plus Plan',
+        description: 'High-volume chitty plan',
+        price: 1999,
+        billingCycle: 'MONTHLY',
+        maxActiveSchemes: 50,
+        maxMembersPerScheme: 300,
+        features: ['50 Active Schemes', 'PDF Certificates'],
+        isPopular: true,
       });
-    assert.equal(tplRes.status, 201);
-    assert.equal(tplRes.body.data.template.templateCode, 'KURI-HYBRID-V1');
+    assert.equal(createRes.status, 201);
+    assert.equal(createRes.body.data.plan.planCode, 'SCALE_PLUS');
+    assert.equal(createRes.body.data.plan.price, '1999.00');
+    createdPlanId = createRes.body.data.plan._id;
+
+    const updateRes = await request(app)
+      .patch(`/api/v1/admin/plans/${createdPlanId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ price: 2499, isActive: false });
+    assert.equal(updateRes.status, 200);
+    assert.equal(updateRes.body.data.plan.price, '2499.00');
+    assert.equal(updateRes.body.data.plan.isActive, false);
+
+    // Chitty Host cannot manage admin plans
+    const hostBlocked = await request(app)
+      .post('/api/v1/admin/plans')
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({ planCode: 'HACK' });
+    assert.equal(hostBlocked.status, 403);
+
+    const deleteRes = await request(app)
+      .delete(`/api/v1/admin/plans/${createdPlanId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    assert.equal(deleteRes.status, 200);
   });
 });

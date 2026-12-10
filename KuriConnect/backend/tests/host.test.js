@@ -21,8 +21,7 @@ const { KYC_STATUS, ROLES, USER_STATUS } = await import('../src/config/constants
 
 const app = createApp();
 
-describe('Phase 4 Backend: Chitty Host Scheme, Member, Installment & Auction APIs', () => {
-  let adminToken = '';
+describe('Phase 4 Backend: Chitty Host Scheme, Member, Installment, Auction & Plans APIs', () => {
   let hostToken = '';
   let schemeId = '';
   let member1Id = '';
@@ -38,15 +37,6 @@ describe('Phase 4 Backend: Chitty Host Scheme, Member, Installment & Auction API
     const passwordHash = await bcrypt.hash('HostApi!2026', 10);
 
     await User.create({
-      email: 'hostapi.admin@kuriconnect.local',
-      phone: '+919555555551',
-      passwordHash,
-      role: ROLES.SUPER_ADMIN,
-      fullName: 'HostAPI Admin',
-      status: USER_STATUS.ACTIVE,
-    });
-
-    await User.create({
       email: 'hostapi.host@kuriconnect.local',
       phone: '+919555555552',
       passwordHash,
@@ -59,12 +49,6 @@ describe('Phase 4 Backend: Chitty Host Scheme, Member, Installment & Auction API
         kycStatus: KYC_STATUS.VERIFIED,
       },
     });
-
-    const aRes = await request(app).post('/api/v1/auth/login').send({
-      email: 'hostapi.admin@kuriconnect.local',
-      password: 'HostApi!2026',
-    });
-    adminToken = aRes.body.data.tokens.accessToken;
 
     const hRes = await request(app).post('/api/v1/auth/login').send({
       email: 'hostapi.host@kuriconnect.local',
@@ -95,7 +79,7 @@ describe('Phase 4 Backend: Chitty Host Scheme, Member, Installment & Auction API
     assert.equal(res.body.error.code, 'COMPLIANCE_GATE_BLOCKED');
   });
 
-  it('creates an AUCTION scheme, enrolls members, records installments, and blocks live auction until approved', async () => {
+  it('creates an active AUCTION scheme immediately without admin approval and runs full auction lifecycle', async () => {
     const createRes = await request(app)
       .post('/api/v1/host/schemes')
       .set('Authorization', `Bearer ${hostToken}`)
@@ -109,6 +93,8 @@ describe('Phase 4 Backend: Chitty Host Scheme, Member, Installment & Auction API
         commissionPercent: 5,
       });
     assert.equal(createRes.status, 201);
+    assert.equal(createRes.body.data.scheme.status, 'ACTIVE');
+    assert.equal(createRes.body.data.scheme.liveOperationsEnabled, true);
     schemeId = createRes.body.data.scheme._id;
 
     const m1 = await request(app)
@@ -131,34 +117,6 @@ describe('Phase 4 Backend: Chitty Host Scheme, Member, Installment & Auction API
       .send({ memberId: member1Id, cycleNumber: 1, amountPaid: 10000 });
     assert.equal(payRes.status, 200);
     assert.equal(payRes.body.data.installment.paymentStatus, 'PAID');
-
-    // Live auction blocked before compliance approval
-    const blockedAuction = await request(app)
-      .post(`/api/v1/host/schemes/${schemeId}/auctions/open`)
-      .set('Authorization', `Bearer ${hostToken}`)
-      .send({ cycleNumber: 1 });
-    assert.equal(blockedAuction.status, 403);
-    assert.equal(blockedAuction.body.error.code, 'COMPLIANCE_GATE_BLOCKED');
-  });
-
-  it('runs full auction lifecycle after Super Admin compliance approval', async () => {
-    await request(app)
-      .post(`/api/v1/host/schemes/${schemeId}/submit-compliance`)
-      .set('Authorization', `Bearer ${hostToken}`);
-
-    await request(app)
-      .post(`/api/v1/admin/schemes/${schemeId}/compliance-review`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        legalPermitNumber: 'KL-AUC-2026-01',
-        checklist: {
-          hostKycVerified: true,
-          schemeAgreementSigned: true,
-          jurisdictionDrawPermitted: true,
-          escrowOrSecurityDepositVerified: true,
-        },
-        decision: 'APPROVED',
-      });
 
     const openRes = await request(app)
       .post(`/api/v1/host/schemes/${schemeId}/auctions/open`)
@@ -184,5 +142,89 @@ describe('Phase 4 Backend: Chitty Host Scheme, Member, Installment & Auction API
     assert.equal(finRes.body.data.auction.status, 'FINALIZED');
     assert.equal(finRes.body.data.auction.winner.memberNumber, 'M-002');
     assert.equal(finRes.body.data.auction.winner.prizeAmount, '77000.00');
+  });
+
+  it('allows creating a scheme with optional commissionPercent and serviceCharge omitted or set', async () => {
+    const omittedRes = await request(app)
+      .post('/api/v1/host/schemes')
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({
+        schemeCode: 'KC-OPT-ZERO-01',
+        title: 'Zero Fee Optional Scheme',
+        mode: 'DRAW',
+        jurisdiction: 'IN-KL',
+        totalValue: 50000,
+        memberCapacity: 5,
+      });
+    assert.equal(omittedRes.status, 201);
+    assert.equal(omittedRes.body.data.scheme.commissionPercent, '0.00');
+    assert.equal(omittedRes.body.data.scheme.serviceCharge, '0.00');
+
+    const withChargeRes = await request(app)
+      .post('/api/v1/host/schemes')
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({
+        schemeCode: 'KC-OPT-CHG-02',
+        title: 'Service Charge Scheme',
+        mode: 'DRAW',
+        jurisdiction: 'IN-KL',
+        totalValue: 50000,
+        memberCapacity: 5,
+        serviceCharge: 250,
+      });
+    assert.equal(withChargeRes.status, 201);
+    assert.equal(withChargeRes.body.data.scheme.serviceCharge, '250.00');
+  });
+
+  it('lists active Premium Plans for Chitty Hosts', async () => {
+    const plansRes = await request(app)
+      .get('/api/v1/host/plans')
+      .set('Authorization', `Bearer ${hostToken}`);
+    assert.equal(plansRes.status, 200);
+    assert.equal(plansRes.body.data.plans.length, 3);
+  });
+
+  it('validates and enforces monthly paymentDueDayOfMonth on schemes and installments', async () => {
+    const invalidRes = await request(app)
+      .post('/api/v1/host/schemes')
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({
+        schemeCode: 'KC-BAD-DUE-01',
+        title: 'Invalid Due Day Scheme',
+        mode: 'DRAW',
+        jurisdiction: 'IN-KL',
+        totalValue: 50000,
+        memberCapacity: 5,
+        paymentDueDayOfMonth: 35,
+      });
+    assert.equal(invalidRes.status, 400);
+
+    const validRes = await request(app)
+      .post('/api/v1/host/schemes')
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({
+        schemeCode: 'KC-DUE-15-01',
+        title: '15th Due Day Kuri',
+        mode: 'DRAW',
+        jurisdiction: 'IN-KL',
+        totalValue: 50000,
+        memberCapacity: 5,
+        paymentDueDayOfMonth: 15,
+      });
+    assert.equal(validRes.status, 201);
+    assert.equal(validRes.body.data.scheme.paymentDueDayOfMonth, 15);
+
+    const dueSchemeId = validRes.body.data.scheme._id;
+    await request(app)
+      .post(`/api/v1/host/schemes/${dueSchemeId}/members`)
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({ memberNumber: 'M-001', fullName: 'Due Test Member', phone: '+919666666699' });
+
+    const instRes = await request(app)
+      .get(`/api/v1/host/schemes/${dueSchemeId}/installments?cycle=1`)
+      .set('Authorization', `Bearer ${hostToken}`);
+    assert.equal(instRes.status, 200);
+    assert.equal(instRes.body.data.paymentDueDayOfMonth, 15);
+    assert.equal(new Date(instRes.body.data.dueDate).getUTCDate(), 15);
   });
 });

@@ -224,10 +224,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                         ),
                                       ),
                                       Text(
-                                        '₹1,25,000.00',
+                                        'Verified Pools',
                                         style: TextStyle(
                                           color: KuriColors.forestDeep,
-                                          fontSize: 18,
+                                          fontSize: 16,
                                           fontWeight: FontWeight.w900,
                                         ),
                                       ),

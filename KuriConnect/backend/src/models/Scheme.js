@@ -111,8 +111,17 @@ const schemeSchema = new mongoose.Schema(
     },
     commissionPercent: {
       type: mongoose.Schema.Types.Decimal128,
-      required: true,
-      default: '5.00',
+      default: '0.00',
+    },
+    serviceCharge: {
+      type: mongoose.Schema.Types.Decimal128,
+      default: '0.00',
+    },
+    paymentDueDayOfMonth: {
+      type: Number,
+      min: 1,
+      max: 31,
+      default: 10,
     },
     rules: {
       type: schemeRulesSchema,
@@ -140,7 +149,12 @@ const schemeSchema = new mongoose.Schema(
     collection: 'schemes',
     toJSON: {
       transform(_doc, ret) {
-        serializeDecimalFields(ret, ['totalValue', 'installmentAmount', 'commissionPercent']);
+        serializeDecimalFields(ret, [
+          'totalValue',
+          'installmentAmount',
+          'commissionPercent',
+          'serviceCharge',
+        ]);
         if (ret.rules) {
           serializeDecimalFields(ret.rules, [
             'minAuctionDiscountPercent',

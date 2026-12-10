@@ -198,12 +198,8 @@ describe('Phase 8: End-to-End Lifecycle & Security Verification', () => {
     assert.equal(csvRes.status, 403);
   });
 
-  it('immediately blocks an already-issued JWT when Super Admin suspends the host', async () => {
-    const suspendRes = await request(app)
-      .patch(`/api/v1/auth/admin/hosts/${hostBId}/status`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ status: USER_STATUS.SUSPENDED });
-    assert.equal(suspendRes.status, 200);
+  it('immediately blocks an already-issued JWT when host status is SUSPENDED', async () => {
+    await User.updateOne({ _id: hostBId }, { $set: { status: USER_STATUS.SUSPENDED } });
 
     const blockedMe = await request(app)
       .get('/api/v1/auth/me')

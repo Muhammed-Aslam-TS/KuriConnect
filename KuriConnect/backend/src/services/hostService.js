@@ -15,10 +15,37 @@ import {
   Installment,
   JurisdictionRule,
   Member,
+  PremiumPlan,
   Scheme,
   SchemeTemplate,
 } from '../models/index.js';
 import { decimalToString, toDecimal128 } from '../utils/decimal.js';
+
+function computeMonthlyDueDate(scheme, cycleNumber) {
+  const base = scheme.startDate ? new Date(scheme.startDate) : new Date(scheme.createdAt || Date.now());
+  const dueDay = Math.min(31, Math.max(1, Number(scheme.paymentDueDayOfMonth || 10)));
+  const targetYear = base.getUTCFullYear();
+  const targetMonthIndex = base.getUTCMonth() + (Math.max(1, Number(cycleNumber)) - 1);
+  const firstOfTargetMonth = new Date(Date.UTC(targetYear, targetMonthIndex, 1));
+  const lastDayOfMonth = new Date(
+    Date.UTC(
+      firstOfTargetMonth.getUTCFullYear(),
+      firstOfTargetMonth.getUTCMonth() + 1,
+      0
+    )
+  ).getUTCDate();
+  const clampedDay = Math.min(dueDay, lastDayOfMonth);
+  return new Date(
+    Date.UTC(
+      firstOfTargetMonth.getUTCFullYear(),
+      firstOfTargetMonth.getUTCMonth(),
+      clampedDay,
+      23,
+      59,
+      59
+    )
+  );
+}
 
 async function getOwnedScheme(schemeId, hostId) {
   const scheme = await Scheme.findOne({ _id: schemeId, hostId });
@@ -46,9 +73,21 @@ export async function getHostOverview(hostId) {
   const schemes = await Scheme.find({ hostId }).sort({ createdAt: -1 });
   const schemeIds = schemes.map((s) => s._id);
 
-  const [totalMembers, paidInstallments] = await Promise.all([
+  const [totalMembers, paidInstallments, cycleAgg] = await Promise.all([
     Member.countDocuments({ hostId, status: MEMBER_STATUS.ACTIVE }),
     Installment.find({ schemeId: { $in: schemeIds }, paymentStatus: PAYMENT_STATUS.PAID }).lean(),
+    Installment.aggregate([
+      { $match: { schemeId: { $in: schemeIds } } },
+      {
+        $group: {
+          _id: '$cycleNumber',
+          collected: { $sum: { $toDouble: '$amountPaid' } },
+          expected: { $sum: { $toDouble: '$amountDue' } },
+        },
+      },
+      { $sort: { _id: 1 } },
+      { $limit: 7 },
+    ]),
   ]);
 
   let totalPortfolioValue = 0;
@@ -66,6 +105,13 @@ export async function getHostOverview(hostId) {
     totalCollected += Number(decimalToString(inst.amountPaid) || 0);
   }
 
+  const cycleTrend = cycleAgg.map((row) => ({
+    cycleNumber: row._id,
+    label: `C${row._id}`,
+    collected: Number(row.collected.toFixed(2)),
+    expected: Number(row.expected.toFixed(2)),
+  }));
+
   return {
     kpis: {
       totalSchemes: schemes.length,
@@ -75,16 +121,22 @@ export async function getHostOverview(hostId) {
       totalPortfolioValue: totalPortfolioValue.toFixed(2),
       totalCollected: totalCollected.toFixed(2),
     },
+    cycleTrend,
     recentSchemes: schemes.slice(0, 5),
   };
 }
 
 export async function getHostReferenceData() {
-  const [jurisdictions, templates] = await Promise.all([
+  const [jurisdictions, templates, plans] = await Promise.all([
     JurisdictionRule.find({ isActive: true }).sort({ jurisdictionCode: 1 }),
     SchemeTemplate.find({ isActive: true }).sort({ name: 1 }),
+    PremiumPlan.find({ isActive: true }).sort({ price: 1 }),
   ]);
-  return { jurisdictions, templates };
+  return { jurisdictions, templates, plans };
+}
+
+export async function listActivePremiumPlans() {
+  return PremiumPlan.find({ isActive: true }).sort({ price: 1 });
 }
 
 export async function listHostSchemes(hostId, { status, mode } = {}) {
@@ -113,10 +165,12 @@ export async function createHostScheme(hostId, payload) {
     );
   }
 
+  const commissionPercent = Number(payload.commissionPercent ?? 0);
+  const serviceCharge = Number(payload.serviceCharge ?? 0);
   const maxCommission = Number(decimalToString(rule.maxCommissionPercent) || 5);
-  if (Number(payload.commissionPercent) > maxCommission) {
+  if (commissionPercent > maxCommission) {
     throw new AppError(
-      `Commission ${payload.commissionPercent}% exceeds jurisdiction cap of ${maxCommission}%`,
+      `Commission ${commissionPercent}% exceeds jurisdiction cap of ${maxCommission}%`,
       400,
       ERROR_CODES.VALIDATION_ERROR
     );
@@ -188,11 +242,13 @@ export async function createHostScheme(hostId, payload) {
     totalCycles: payload.totalCycles ?? payload.memberCapacity,
     currentCycle: 1,
     installmentAmount: toDecimal128(installmentAmount),
-    commissionPercent: toDecimal128(payload.commissionPercent),
+    commissionPercent: toDecimal128(commissionPercent),
+    serviceCharge: toDecimal128(serviceCharge),
+    paymentDueDayOfMonth: Number(payload.paymentDueDayOfMonth ?? 10),
     rules: mergedRules,
-    complianceStatus: COMPLIANCE_STATUS.DRAFT,
-    liveOperationsEnabled: false,
-    status: SCHEME_STATUS.DRAFT,
+    complianceStatus: COMPLIANCE_STATUS.APPROVED,
+    liveOperationsEnabled: true,
+    status: SCHEME_STATUS.ACTIVE,
     startDate: payload.startDate ? new Date(payload.startDate) : undefined,
   });
 
@@ -246,9 +302,12 @@ export async function listSchemeInstallments(hostId, schemeId, cycleNumber = nul
 
   const byMemberId = new Map(installments.map((inst) => [inst.memberId.toString(), inst]));
   const installmentAmount = decimalToString(scheme.installmentAmount);
+  const defaultDueDate = computeMonthlyDueDate(scheme, cycle);
 
   return {
     cycleNumber: cycle,
+    paymentDueDayOfMonth: scheme.paymentDueDayOfMonth || 10,
+    dueDate: defaultDueDate,
     installmentAmount,
     records: members.map((m) => {
       const inst = byMemberId.get(m._id.toString());
@@ -260,6 +319,7 @@ export async function listSchemeInstallments(hostId, schemeId, cycleNumber = nul
         paymentStatus: inst?.paymentStatus || PAYMENT_STATUS.UNPAID,
         amountDue: inst ? decimalToString(inst.amountDue) : installmentAmount,
         amountPaid: inst ? decimalToString(inst.amountPaid) : '0.00',
+        dueDate: inst?.dueDate || defaultDueDate,
         paidAt: inst?.paidAt || null,
         receiptReference: inst?.receiptReference || '',
       };
@@ -291,7 +351,9 @@ export async function recordInstallmentPayment(hostId, schemeId, payload) {
     },
     {
       $set: {
-        dueDate: payload.dueDate ? new Date(payload.dueDate) : new Date(),
+        dueDate: payload.dueDate
+          ? new Date(payload.dueDate)
+          : computeMonthlyDueDate(scheme, payload.cycleNumber),
         amountDue: toDecimal128(amountDue),
         amountPaid: toDecimal128(amountPaid),
         paymentStatus,
@@ -404,10 +466,11 @@ export async function finalizeAuction(hostId, schemeId, auctionId) {
   const winnerMember = await Member.findById(winningBid.memberId);
 
   const totalValue = Number(decimalToString(scheme.totalValue));
-  const commissionPct = Number(decimalToString(scheme.commissionPercent));
+  const commissionPct = Number(decimalToString(scheme.commissionPercent) || 0);
+  const serviceCharge = Number(decimalToString(scheme.serviceCharge) || 0);
   const hostCommission = (totalValue * commissionPct) / 100;
   const discountAmount = Number(decimalToString(winningBid.bidDiscountAmount));
-  const prizeAmount = Math.max(0, totalValue - discountAmount - hostCommission);
+  const prizeAmount = Math.max(0, totalValue - discountAmount - hostCommission - serviceCharge);
   const dividendPool = Math.max(0, discountAmount);
   const dividendPerMember = dividendPool / Math.max(1, scheme.memberCapacity);
 

@@ -20,7 +20,7 @@ import {
 } from './tokenService.js';
 
 /**
- * Registers a new Chitty Host account in PENDING_APPROVAL state (requires Super Admin approval).
+ * Registers a new Chitty Host account immediately in ACTIVE & VERIFIED state (no admin approval needed).
  */
 export async function registerChittyHost(payload, req = null) {
   const env = getEnv();
@@ -44,12 +44,13 @@ export async function registerChittyHost(payload, req = null) {
     passwordHash,
     role: ROLES.CHITTY_HOST,
     fullName: payload.fullName,
-    status: USER_STATUS.PENDING_APPROVAL,
+    status: USER_STATUS.ACTIVE,
     hostProfile: {
       businessName: payload.businessName,
       licenseNumber: payload.licenseNumber || '',
       jurisdiction: payload.jurisdiction,
-      kycStatus: KYC_STATUS.PENDING,
+      kycStatus: KYC_STATUS.VERIFIED,
+      verifiedAt: new Date(),
     },
   });
 

@@ -16,6 +16,7 @@ import {
   DrawSession,
   Installment,
   JurisdictionRule,
+  PremiumPlan,
   Scheme,
   SchemeTemplate,
   User,
@@ -83,17 +84,11 @@ export async function getAdminOverview() {
     { $limit: 12 },
   ]);
 
-  const collectionTrend =
-    installmentAgg.length > 0
-      ? installmentAgg.map((row) => ({
-          cycle: `Cycle ${row._id}`,
-          collected: Number(row.collected.toFixed(2)),
-          expected: Number(row.expected.toFixed(2)),
-        }))
-      : [
-          { cycle: 'Cycle 1', collected: 0, expected: 0 },
-          { cycle: 'Cycle 2', collected: 0, expected: 0 },
-        ];
+  const collectionTrend = installmentAgg.map((row) => ({
+    cycle: `Cycle ${row._id}`,
+    collected: Number(row.collected.toFixed(2)),
+    expected: Number(row.expected.toFixed(2)),
+  }));
 
   return {
     kpis: {
@@ -319,4 +314,61 @@ export async function listAuditLogsAdmin({ type = 'ALL', limit = 50 } = {}) {
   ]);
 
   return { drawLogs, authLogs };
+}
+
+export async function listPremiumPlansAdmin() {
+  return PremiumPlan.find({}).sort({ price: 1, createdAt: -1 });
+}
+
+export async function createPremiumPlan(payload) {
+  const planCode = payload.planCode.toUpperCase().trim();
+  const existing = await PremiumPlan.findOne({ planCode });
+  if (existing) {
+    throw new AppError(`Plan code ${planCode} already exists`, 409, ERROR_CODES.CONFLICT);
+  }
+  return PremiumPlan.create({
+    planCode,
+    name: payload.name.trim(),
+    description: payload.description || '',
+    price: toDecimal128(payload.price),
+    currency: (payload.currency || 'INR').toUpperCase(),
+    billingCycle: payload.billingCycle,
+    maxActiveSchemes: payload.maxActiveSchemes,
+    maxMembersPerScheme: payload.maxMembersPerScheme,
+    luckyDrawEnabled: payload.luckyDrawEnabled ?? true,
+    pdfReportsEnabled: payload.pdfReportsEnabled ?? true,
+    features: payload.features || [],
+    isPopular: payload.isPopular ?? false,
+    isActive: payload.isActive ?? true,
+  });
+}
+
+export async function updatePremiumPlan(planId, payload) {
+  const plan = await PremiumPlan.findById(planId);
+  if (!plan) {
+    throw new AppError('Premium plan not found', 404, ERROR_CODES.NOT_FOUND);
+  }
+  if (payload.name !== undefined) plan.name = payload.name.trim();
+  if (payload.description !== undefined) plan.description = payload.description;
+  if (payload.price !== undefined) plan.price = toDecimal128(payload.price);
+  if (payload.currency !== undefined) plan.currency = payload.currency.toUpperCase();
+  if (payload.billingCycle !== undefined) plan.billingCycle = payload.billingCycle;
+  if (payload.maxActiveSchemes !== undefined) plan.maxActiveSchemes = payload.maxActiveSchemes;
+  if (payload.maxMembersPerScheme !== undefined) plan.maxMembersPerScheme = payload.maxMembersPerScheme;
+  if (payload.luckyDrawEnabled !== undefined) plan.luckyDrawEnabled = payload.luckyDrawEnabled;
+  if (payload.pdfReportsEnabled !== undefined) plan.pdfReportsEnabled = payload.pdfReportsEnabled;
+  if (payload.features !== undefined) plan.features = payload.features;
+  if (payload.isPopular !== undefined) plan.isPopular = payload.isPopular;
+  if (payload.isActive !== undefined) plan.isActive = payload.isActive;
+
+  await plan.save();
+  return plan;
+}
+
+export async function deletePremiumPlan(planId) {
+  const deleted = await PremiumPlan.findByIdAndDelete(planId);
+  if (!deleted) {
+    throw new AppError('Premium plan not found', 404, ERROR_CODES.NOT_FOUND);
+  }
+  return deleted;
 }

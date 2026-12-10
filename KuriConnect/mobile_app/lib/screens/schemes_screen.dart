@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../config/app_theme.dart';
+import '../models/host_models.dart';
 import '../providers/host_provider.dart';
+import '../utils/validators.dart';
 import '../widgets/status_badge.dart';
 import 'scheme_detail_screen.dart';
 
@@ -83,20 +85,28 @@ class SchemesScreen extends StatelessWidget {
                               runSpacing: 8,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                StatusBadge(value: scheme.complianceStatus),
+                                StatusBadge(value: scheme.status),
                                 Chip(
                                   label: Text(
                                     scheme.liveOperationsEnabled
-                                        ? 'Live Ops Unlocked'
-                                        : 'Compliance Locked',
+                                        ? 'Live Ready'
+                                        : 'Inactive',
                                     style: const TextStyle(fontSize: 11),
                                   ),
                                   avatar: Icon(
                                     scheme.liveOperationsEnabled
-                                        ? Icons.lock_open_rounded
-                                        : Icons.lock_outline_rounded,
+                                        ? Icons.check_circle_outline_rounded
+                                        : Icons.pause_circle_outline_rounded,
                                     size: 14,
                                   ),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                Chip(
+                                  label: Text(
+                                    'Due Day: ${scheme.paymentDueDayOfMonth}',
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                  avatar: const Icon(Icons.event_available_outlined, size: 14),
                                   visualDensity: VisualDensity.compact,
                                 ),
                               ],
@@ -115,28 +125,6 @@ class SchemesScreen extends StatelessWidget {
                                 ),
                               ],
                             ),
-                            if (scheme.complianceStatus == 'DRAFT') ...[
-                              const SizedBox(height: 12),
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: OutlinedButton.icon(
-                                  onPressed: () async {
-                                    await host.submitForCompliance(scheme.id);
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            'Submitted for Super Admin compliance review.',
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                  },
-                                  icon: const Icon(Icons.send_outlined, size: 16),
-                                  label: const Text('Submit for Compliance'),
-                                ),
-                              ),
-                            ],
                           ],
                         ),
                       ),
@@ -149,163 +137,361 @@ class SchemesScreen extends StatelessWidget {
   }
 
   Future<void> _openCreateDialog(BuildContext context) async {
-    final host = context.read<HostProvider>();
-    final codeCtrl = TextEditingController(
-      text: 'KC-${DateTime.now().millisecondsSinceEpoch % 10000}',
-    );
-    final titleCtrl = TextEditingController();
-    final totalCtrl = TextEditingController(text: '100000');
-    final capCtrl = TextEditingController(text: '10');
-    final commCtrl = TextEditingController(text: '5');
-    String mode = 'DRAW';
-    String jurisdiction = host.jurisdictions.isNotEmpty
-        ? host.jurisdictions.first.code
-        : 'IN-KL';
-    bool allowDuplicate = false;
-    bool requireZeroArrears = true;
-
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                20,
-                20,
-                MediaQuery.of(ctx).viewInsets.bottom + 20,
+      builder: (_) => const CreateSchemeSheet(),
+    );
+  }
+}
+
+class CreateSchemeSheet extends StatefulWidget {
+  const CreateSchemeSheet({super.key});
+
+  @override
+  State<CreateSchemeSheet> createState() => _CreateSchemeSheetState();
+}
+
+class _CreateSchemeSheetState extends State<CreateSchemeSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _codeCtrl;
+  final _titleCtrl = TextEditingController();
+  final _totalCtrl = TextEditingController();
+  final _capCtrl = TextEditingController();
+  final _commCtrl = TextEditingController();
+  final _serviceChargeCtrl = TextEditingController();
+  final _dueDayCtrl = TextEditingController(text: '10');
+
+  String _mode = 'DRAW';
+  String _jurisdiction = '';
+  bool _allowDuplicate = false;
+  bool _requireZeroArrears = true;
+  bool _submitted = false;
+  bool _submitting = false;
+  String? _apiError;
+
+  @override
+  void initState() {
+    super.initState();
+    _codeCtrl = TextEditingController(
+      text: 'KC-${DateTime.now().millisecondsSinceEpoch % 10000}',
+    );
+    final jurisdictions = context.read<HostProvider>().jurisdictions;
+    if (jurisdictions.isNotEmpty) {
+      _jurisdiction = jurisdictions.first.code;
+      if (!jurisdictions.first.permittedModes.contains(_mode)) {
+        _mode = jurisdictions.first.permittedModes.first;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _codeCtrl.dispose();
+    _titleCtrl.dispose();
+    _totalCtrl.dispose();
+    _capCtrl.dispose();
+    _commCtrl.dispose();
+    _serviceChargeCtrl.dispose();
+    _dueDayCtrl.dispose();
+    super.dispose();
+  }
+
+  JurisdictionRuleModel? _selectedRule(List<JurisdictionRuleModel> list) {
+    for (final rule in list) {
+      if (rule.code == _jurisdiction) return rule;
+    }
+    return null;
+  }
+
+  Future<void> _handleSubmit() async {
+    setState(() {
+      _submitted = true;
+      _apiError = null;
+    });
+
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
+    setState(() => _submitting = true);
+    try {
+      final totalValue = double.parse(_totalCtrl.text.trim());
+      final memberCapacity = int.parse(_capCtrl.text.trim());
+      final commText = _commCtrl.text.trim();
+      final serviceText = _serviceChargeCtrl.text.trim();
+      final commissionPercent = commText.isEmpty ? 0.0 : double.parse(commText);
+      final serviceCharge = serviceText.isEmpty ? 0.0 : double.parse(serviceText);
+      final dueDay = int.parse(_dueDayCtrl.text.trim());
+
+      await context.read<HostProvider>().createScheme({
+        'schemeCode': _codeCtrl.text.trim().toUpperCase(),
+        'title': _titleCtrl.text.trim(),
+        'mode': _mode,
+        'jurisdiction': _jurisdiction,
+        'totalValue': totalValue,
+        'memberCapacity': memberCapacity,
+        'commissionPercent': commissionPercent,
+        'serviceCharge': serviceCharge,
+        'paymentDueDayOfMonth': dueDay,
+        'rules': {
+          'allowDuplicateWinners': _allowDuplicate,
+          'requireZeroArrears': _requireZeroArrears,
+        },
+      });
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) setState(() => _apiError = e.toString());
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final host = context.watch<HostProvider>();
+    final selectedRule = _selectedRule(host.jurisdictions);
+    final maxComm = selectedRule != null
+        ? (double.tryParse(selectedRule.maxCommissionPercent) ?? 5.0)
+        : 20.0;
+
+    final parsedTotal = double.tryParse(_totalCtrl.text.trim());
+    final parsedCap = int.tryParse(_capCtrl.text.trim());
+    final perCycleInstallment =
+        (parsedTotal != null && parsedTotal > 0 && parsedCap != null && parsedCap >= 2)
+            ? (parsedTotal / parsedCap).toStringAsFixed(2)
+            : null;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        20,
+        20,
+        MediaQuery.of(context).viewInsets.bottom + 20,
+      ),
+      child: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          autovalidateMode: _submitted
+              ? AutovalidateMode.onUserInteraction
+              : AutovalidateMode.disabled,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Configure New Chitty Scheme',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'Configure New Chitty Scheme',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              const SizedBox(height: 14),
+              if (_apiError != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: KuriColors.dangerBg,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    _apiError!,
+                    style: const TextStyle(
+                      color: KuriColors.dangerRed,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
                     ),
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: codeCtrl,
-                      decoration: const InputDecoration(labelText: 'Scheme Code'),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: titleCtrl,
-                      decoration: const InputDecoration(labelText: 'Scheme Title'),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            initialValue: mode,
-                            isExpanded: true,
-                            decoration: const InputDecoration(labelText: 'Mode'),
-                            items: const [
-                              DropdownMenuItem(value: 'DRAW', child: Text('DRAW')),
-                              DropdownMenuItem(value: 'AUCTION', child: Text('AUCTION')),
-                              DropdownMenuItem(value: 'HYBRID', child: Text('HYBRID')),
-                            ],
-                            onChanged: (v) {
-                              if (v != null) setModalState(() => mode = v);
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            initialValue: jurisdiction,
-                            isExpanded: true,
-                            decoration: const InputDecoration(labelText: 'Jurisdiction'),
-                            items: const [
-                              DropdownMenuItem(value: 'IN-KL', child: Text('IN-KL')),
-                              DropdownMenuItem(value: 'IN-TN', child: Text('IN-TN')),
-                              DropdownMenuItem(value: 'IN-KA', child: Text('IN-KA')),
-                            ],
-                            onChanged: (v) {
-                              if (v != null) setModalState(() => jurisdiction = v);
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: totalCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'Total Pool (₹)'),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextField(
-                            controller: capCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'Members / Cycles'),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: commCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Host Commission (%)'),
-                    ),
-                    const SizedBox(height: 8),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Require Zero Arrears for Draw/Auction'),
-                      value: requireZeroArrears,
-                      onChanged: (v) => setModalState(() => requireZeroArrears = v),
-                    ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Allow Duplicate Winners'),
-                      value: allowDuplicate,
-                      onChanged: (v) => setModalState(() => allowDuplicate = v),
-                    ),
-                    const SizedBox(height: 12),
-                    ElevatedButton(
-                      onPressed: () async {
-                        try {
-                          await host.createScheme({
-                            'schemeCode': codeCtrl.text,
-                            'title': titleCtrl.text,
-                            'mode': mode,
-                            'jurisdiction': jurisdiction,
-                            'totalValue': double.tryParse(totalCtrl.text) ?? 100000,
-                            'memberCapacity': int.tryParse(capCtrl.text) ?? 10,
-                            'commissionPercent': double.tryParse(commCtrl.text) ?? 5,
-                            'rules': {
-                              'allowDuplicateWinners': allowDuplicate,
-                              'requireZeroArrears': requireZeroArrears,
-                            },
-                          });
-                          if (ctx.mounted) Navigator.pop(ctx);
-                        } catch (e) {
-                          if (ctx.mounted) {
-                            ScaffoldMessenger.of(ctx).showSnackBar(
-                              SnackBar(content: Text(e.toString())),
-                            );
-                          }
-                        }
-                      },
-                      child: const Text('Create Draft Scheme'),
-                    ),
-                  ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              TextFormField(
+                controller: _codeCtrl,
+                textInputAction: TextInputAction.next,
+                validator: SchemeFormValidators.validateSchemeCode,
+                decoration: const InputDecoration(
+                  labelText: 'Scheme Code',
+                  hintText: 'KC-2026-01',
                 ),
               ),
-            );
-          },
-        );
-      },
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _titleCtrl,
+                textInputAction: TextInputAction.next,
+                validator: SchemeFormValidators.validateSchemeTitle,
+                decoration: const InputDecoration(
+                  labelText: 'Scheme Title',
+                  hintText: 'Emerald Monthly Draw Kuri',
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _mode,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Mode'),
+                      items: const [
+                        DropdownMenuItem(value: 'DRAW', child: Text('DRAW')),
+                        DropdownMenuItem(value: 'AUCTION', child: Text('AUCTION')),
+                        DropdownMenuItem(value: 'HYBRID', child: Text('HYBRID')),
+                      ],
+                      validator: (v) => SchemeFormValidators.validateModeForJurisdiction(
+                        v,
+                        selectedRule?.permittedModes,
+                        selectedRule?.code,
+                      ),
+                      onChanged: (v) {
+                        if (v != null) setState(() => _mode = v);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _jurisdiction.isNotEmpty ? _jurisdiction : null,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Jurisdiction'),
+                      hint: const Text('No rules loaded'),
+                      items: host.jurisdictions
+                          .map(
+                            (j) => DropdownMenuItem(
+                              value: j.code,
+                              child: Text(j.code),
+                            ),
+                          )
+                          .toList(),
+                      validator: SchemeFormValidators.validateJurisdiction,
+                      onChanged: (v) {
+                        if (v != null) setState(() => _jurisdiction = v);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _totalCtrl,
+                      keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.next,
+                      validator: SchemeFormValidators.validateTotalPool,
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(
+                        labelText: 'Total Pool (₹)',
+                        hintText: '100000',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _capCtrl,
+                      keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.next,
+                      validator: SchemeFormValidators.validateMemberCapacity,
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(
+                        labelText: 'Members / Cycles',
+                        hintText: '10',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (perCycleInstallment != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: KuriColors.lightGreen,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    'Calculated Installment: ₹$perCycleInstallment / cycle',
+                    style: const TextStyle(
+                      color: KuriColors.primaryGreen,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _commCtrl,
+                      keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.next,
+                      validator: (v) => SchemeFormValidators.validateCommissionPercent(
+                        v,
+                        maxAllowed: maxComm,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: 'Host Commission (%)',
+                        hintText: 'Optional (0)',
+                        helperText: selectedRule != null
+                            ? 'Optional · Max ${selectedRule.maxCommissionPercent}%'
+                            : 'Optional · 0%–20%',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _serviceChargeCtrl,
+                      keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.next,
+                      validator: SchemeFormValidators.validateServiceCharge,
+                      decoration: const InputDecoration(
+                        labelText: 'Service Charge (₹)',
+                        hintText: 'Optional (0)',
+                        helperText: 'Optional flat fee',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _dueDayCtrl,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                validator: SchemeFormValidators.validatePaymentDueDay,
+                decoration: const InputDecoration(
+                  labelText: 'Monthly Payment Due Day (1–31)',
+                  hintText: '10',
+                  helperText: 'Deadline day each month (e.g., 10 = 10th of every month)',
+                  prefixIcon: Icon(Icons.event_available_outlined),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Require Zero Arrears for Draw/Auction'),
+                value: _requireZeroArrears,
+                onChanged: (v) => setState(() => _requireZeroArrears = v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Allow Duplicate Winners'),
+                value: _allowDuplicate,
+                onChanged: (v) => setState(() => _allowDuplicate = v),
+              ),
+              const SizedBox(height: 12),
+              ElevatedButton(
+                onPressed: _submitting ? null : _handleSubmit,
+                child: Text(_submitting ? 'Creating Scheme...' : 'Create Scheme'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

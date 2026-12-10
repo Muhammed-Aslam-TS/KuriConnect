@@ -69,3 +69,102 @@ class AuthFormValidators {
     return null;
   }
 }
+
+class SchemeFormValidators {
+  SchemeFormValidators._();
+
+  static final RegExp _codeRegex = RegExp(r'^[A-Za-z0-9\-_]+$');
+
+  static String? validateSchemeCode(String? value) {
+    final v = value?.trim() ?? '';
+    if (v.isEmpty) return 'Scheme code is required';
+    if (v.length < 3 || v.length > 40) return 'Code must be 3 to 40 characters';
+    if (!_codeRegex.hasMatch(v)) {
+      return 'Use only letters, numbers, hyphens, or underscores';
+    }
+    return null;
+  }
+
+  static String? validateSchemeTitle(String? value) {
+    final v = value?.trim() ?? '';
+    if (v.isEmpty) return 'Scheme title is required';
+    if (v.length < 3 || v.length > 160) return 'Title must be 3 to 160 characters';
+    return null;
+  }
+
+  static String? validateJurisdiction(String? value) {
+    if (value == null || value.trim().isEmpty) return 'Select a jurisdiction';
+    return null;
+  }
+
+  static String? validateModeForJurisdiction(
+    String? mode,
+    List<String>? permittedModes,
+    String? jurisdictionCode,
+  ) {
+    if (mode == null || mode.isEmpty) return 'Select a mode';
+    if (permittedModes != null &&
+        permittedModes.isNotEmpty &&
+        !permittedModes.contains(mode)) {
+      return '$mode is not permitted in ${jurisdictionCode ?? 'selected region'}';
+    }
+    return null;
+  }
+
+  static String? validateTotalPool(String? value) {
+    final v = value?.trim() ?? '';
+    if (v.isEmpty) return 'Total pool amount is required';
+    final parsed = double.tryParse(v);
+    if (parsed == null || !parsed.isFinite || parsed <= 0) {
+      return 'Enter a valid amount greater than 0';
+    }
+    return null;
+  }
+
+  static String? validateMemberCapacity(String? value) {
+    final v = value?.trim() ?? '';
+    if (v.isEmpty) return 'Member capacity is required';
+    final parsed = int.tryParse(v);
+    if (parsed == null || parsed < 2 || parsed > 500) {
+      return 'Enter an integer between 2 and 500';
+    }
+    return null;
+  }
+
+  static String? validateCommissionPercent(
+    String? value, {
+    double maxAllowed = 20.0,
+  }) {
+    final v = value?.trim() ?? '';
+    if (v.isEmpty) return null; // Optional
+    final parsed = double.tryParse(v);
+    if (parsed == null || !parsed.isFinite || parsed < 0) {
+      return 'Enter a valid non-negative percentage';
+    }
+    final effectiveCap = maxAllowed.clamp(0.0, 20.0);
+    if (parsed > effectiveCap) {
+      return 'Cannot exceed ${effectiveCap.toStringAsFixed(2)}% cap';
+    }
+    return null;
+  }
+
+  static String? validateServiceCharge(String? value) {
+    final v = value?.trim() ?? '';
+    if (v.isEmpty) return null; // Optional
+    final parsed = double.tryParse(v);
+    if (parsed == null || !parsed.isFinite || parsed < 0) {
+      return 'Enter a valid non-negative amount';
+    }
+    return null;
+  }
+
+  static String? validatePaymentDueDay(String? value) {
+    final v = value?.trim() ?? '';
+    if (v.isEmpty) return 'Monthly due day is required';
+    final parsed = int.tryParse(v);
+    if (parsed == null || parsed < 1 || parsed > 31) {
+      return 'Enter a day between 1 and 31';
+    }
+    return null;
+  }
+}

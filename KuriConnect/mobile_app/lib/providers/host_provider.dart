@@ -10,14 +10,18 @@ class HostProvider extends ChangeNotifier {
   bool _loading = false;
   String? _error;
   Map<String, dynamic> _kpis = {};
+  List<CycleTrendPoint> _cycleTrend = [];
   List<SchemeModel> _schemes = [];
   List<JurisdictionRuleModel> _jurisdictions = [];
+  List<PremiumPlanModel> _plans = [];
 
   bool get isLoading => _loading;
   String? get error => _error;
   Map<String, dynamic> get kpis => _kpis;
+  List<CycleTrendPoint> get cycleTrend => _cycleTrend;
   List<SchemeModel> get schemes => _schemes;
   List<JurisdictionRuleModel> get jurisdictions => _jurisdictions;
+  List<PremiumPlanModel> get plans => _plans;
 
   Future<void> loadDashboardAndSchemes() async {
     _loading = true;
@@ -30,6 +34,10 @@ class HostProvider extends ChangeNotifier {
         apiClient.request('/host/reference-data'),
       ]);
       _kpis = (results[0]['data']['kpis'] as Map<String, dynamic>?) ?? {};
+      final rawTrend = (results[0]['data']['cycleTrend'] as List<dynamic>?) ?? [];
+      _cycleTrend = rawTrend
+          .map((e) => CycleTrendPoint.fromJson(e as Map<String, dynamic>))
+          .toList();
       final rawSchemes = (results[1]['data']['schemes'] as List<dynamic>?) ?? [];
       _schemes = rawSchemes
           .map((e) => SchemeModel.fromJson(e as Map<String, dynamic>))
@@ -38,6 +46,10 @@ class HostProvider extends ChangeNotifier {
           (results[2]['data']['jurisdictions'] as List<dynamic>?) ?? [];
       _jurisdictions = rawJurisdictions
           .map((e) => JurisdictionRuleModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+      final rawPlans = (results[2]['data']['plans'] as List<dynamic>?) ?? [];
+      _plans = rawPlans
+          .map((e) => PremiumPlanModel.fromJson(e as Map<String, dynamic>))
           .toList();
     } catch (e) {
       _error = e.toString();

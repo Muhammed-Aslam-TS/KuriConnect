@@ -1,11 +1,17 @@
 import {
   AUCTION_TIEBREAK_MODES,
+  BILLING_CYCLES,
   PRIZE_FORMULAS,
   SCHEME_MODES,
 } from '../config/constants.js';
 import { connectDatabase, disconnectDatabase } from '../config/db.js';
 import { getEnv } from '../config/env.js';
-import { ensureAllIndexes, JurisdictionRule, SchemeTemplate } from '../models/index.js';
+import {
+  ensureAllIndexes,
+  JurisdictionRule,
+  PremiumPlan,
+  SchemeTemplate,
+} from '../models/index.js';
 import { toDecimal128 } from '../utils/decimal.js';
 
 export async function seedReferenceData() {
@@ -91,6 +97,70 @@ export async function seedReferenceData() {
     await SchemeTemplate.updateOne(
       { templateCode: tpl.templateCode },
       { $setOnInsert: tpl },
+      { upsert: true }
+    );
+  }
+
+  const plans = [
+    {
+      planCode: 'STARTER_FREE',
+      name: 'Starter Free',
+      description: 'Essential plan for small Chitty Hosts getting started.',
+      price: toDecimal128('0.00'),
+      currency: 'INR',
+      billingCycle: BILLING_CYCLES.MONTHLY,
+      maxActiveSchemes: 3,
+      maxMembersPerScheme: 25,
+      luckyDrawEnabled: true,
+      pdfReportsEnabled: true,
+      features: ['Up to 3 active schemes', 'Server-side Lucky Draw', 'PDF & CSV reports'],
+      isPopular: false,
+      isActive: true,
+    },
+    {
+      planCode: 'GROWTH_PRO',
+      name: 'Growth Pro',
+      description: 'Best for growing Chitty Foremen managing multiple monthly pools.',
+      price: toDecimal128('999.00'),
+      currency: 'INR',
+      billingCycle: BILLING_CYCLES.MONTHLY,
+      maxActiveSchemes: 25,
+      maxMembersPerScheme: 200,
+      luckyDrawEnabled: true,
+      pdfReportsEnabled: true,
+      features: [
+        'Up to 25 active schemes',
+        'Up to 200 members per scheme',
+        'Priority Draw Certificates & Audit Exports',
+      ],
+      isPopular: true,
+      isActive: true,
+    },
+    {
+      planCode: 'ENTERPRISE_CHIT',
+      name: 'Enterprise Unlimited',
+      description: 'Unlimited schemes and capacity for large regional chit organizations.',
+      price: toDecimal128('8999.00'),
+      currency: 'INR',
+      billingCycle: BILLING_CYCLES.YEARLY,
+      maxActiveSchemes: -1,
+      maxMembersPerScheme: 500,
+      luckyDrawEnabled: true,
+      pdfReportsEnabled: true,
+      features: [
+        'Unlimited active schemes',
+        'Up to 500 members per scheme',
+        'Full Audit Archive & Custom Templates',
+      ],
+      isPopular: false,
+      isActive: true,
+    },
+  ];
+
+  for (const plan of plans) {
+    await PremiumPlan.updateOne(
+      { planCode: plan.planCode },
+      { $setOnInsert: plan },
       { upsert: true }
     );
   }

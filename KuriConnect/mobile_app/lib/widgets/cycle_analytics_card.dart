@@ -2,15 +2,17 @@ import 'package:material_ui/material_ui.dart';
 import '../config/app_theme.dart';
 import '../models/host_models.dart';
 
-/// Green & Lime Analytics Card inspired by modern fintech bar-chart dashboards.
+/// Green & Lime Analytics Card driven strictly by live backend cycleTrend & schemes data.
 class CycleAnalyticsCard extends StatefulWidget {
   final List<SchemeModel> schemes;
+  final List<CycleTrendPoint> cycleTrend;
   final String totalCollected;
   final VoidCallback onOpenLuckyDraw;
 
   const CycleAnalyticsCard({
     super.key,
     required this.schemes,
+    required this.cycleTrend,
     required this.totalCollected,
     required this.onOpenLuckyDraw,
   });
@@ -20,25 +22,43 @@ class CycleAnalyticsCard extends StatefulWidget {
 }
 
 class _CycleAnalyticsCardState extends State<CycleAnalyticsCard> {
-  int _selectedMode = 0; // 0 = Collections, 1 = Pools
-  int _activeBarIndex = 4;
+  int _selectedMode = 0; // 0 = Collections, 1 = Live Pools
+  int _activeBarIndex = 0;
 
   @override
   Widget build(BuildContext context) {
-    final labels = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7'];
-    final ratios = _selectedMode == 0
-        ? [0.42, 0.56, 0.48, 0.64, 0.88, 0.52, 0.45]
-        : [0.35, 0.62, 0.74, 0.50, 0.92, 0.68, 0.55];
+    final activeSchemes = widget.schemes.where((s) => s.liveOperationsEnabled).toList();
 
-    final activeSchemeCount = widget.schemes.where((s) => s.liveOperationsEnabled).length;
+    final List<String> labels;
+    final List<double> ratios;
+
+    if (_selectedMode == 0) {
+      labels = widget.cycleTrend.map((p) => p.label).toList();
+      ratios = widget.cycleTrend.map((p) => p.ratio).toList();
+    } else {
+      final poolSlice = widget.schemes.take(7).toList();
+      labels = poolSlice.map((s) {
+        final code = s.schemeCode;
+        return code.length > 5 ? code.substring(code.length - 5) : code;
+      }).toList();
+      ratios = poolSlice
+          .map(
+            (s) => s.totalCycles > 0
+                ? (s.currentCycle / s.totalCycles).clamp(0.0, 1.0)
+                : 0.0,
+          )
+          .toList();
+    }
+
+    final safeIndex = labels.isEmpty ? 0 : _activeBarIndex.clamp(0, labels.length - 1);
     final headlineValue = _selectedMode == 0
         ? '₹${widget.totalCollected}'
-        : '$activeSchemeCount Live Pools';
+        : '${activeSchemes.length} Live Pools';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Segmented Capsule Toggle (Collections | Pools)
+        // Segmented Capsule Toggle (Collections | Live Pools)
         Container(
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
@@ -84,7 +104,7 @@ class _CycleAnalyticsCardState extends State<CycleAnalyticsCard> {
                       Text(
                         _selectedMode == 0
                             ? 'Verified Cycle Collections'
-                            : 'Active Scheme Capacity',
+                            : 'Scheme Cycle Progress',
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.78),
                           fontSize: 12,
@@ -122,88 +142,108 @@ class _CycleAnalyticsCardState extends State<CycleAnalyticsCard> {
               ),
               const SizedBox(height: 20),
 
-              // Bar Chart Row with Floating White Pill on Active Bar
-              SizedBox(
-                height: 148,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: List.generate(labels.length, (i) {
-                    final isActive = i == _activeBarIndex;
-                    final barHeight = 24 + (ratios[i] * 68);
-                    return Expanded(
-                      child: GestureDetector(
-                        onTap: () => setState(() => _activeBarIndex = i),
-                        behavior: HitTestBehavior.opaque,
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            if (isActive)
-                              Container(
-                                margin: const EdgeInsets.only(bottom: 6),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  '${(ratios[i] * 100).round()}%',
-                                  style: const TextStyle(
-                                    color: KuriColors.forestDeep,
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w800,
+              if (labels.isEmpty)
+                Container(
+                  height: 120,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Text(
+                    _selectedMode == 0
+                        ? 'No cycle collections recorded yet.'
+                        : 'No schemes created yet.',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.8),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                )
+              else
+                SizedBox(
+                  height: 148,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: List.generate(labels.length, (i) {
+                      final isActive = i == safeIndex;
+                      final barHeight = 24 + (ratios[i] * 68);
+                      return Expanded(
+                        child: GestureDetector(
+                          onTap: () => setState(() => _activeBarIndex = i),
+                          behavior: HitTestBehavior.opaque,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              if (isActive)
+                                Container(
+                                  margin: const EdgeInsets.only(bottom: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    '${(ratios[i] * 100).round()}%',
+                                    style: const TextStyle(
+                                      color: KuriColors.forestDeep,
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                )
+                              else
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  margin: const EdgeInsets.only(bottom: 6),
+                                  decoration: BoxDecoration(
+                                    color: KuriColors.limeAccent.withValues(alpha: 0.6),
+                                    shape: BoxShape.circle,
                                   ),
                                 ),
-                              )
-                            else
-                              Container(
-                                width: 6,
-                                height: 6,
-                                margin: const EdgeInsets.only(bottom: 6),
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 220),
+                                width: 24,
+                                height: barHeight,
                                 decoration: BoxDecoration(
-                                  color: KuriColors.limeAccent.withValues(alpha: 0.6),
-                                  shape: BoxShape.circle,
+                                  gradient: isActive
+                                      ? const LinearGradient(
+                                          colors: [KuriColors.limeAccent, Color(0xFF84CC16)],
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                        )
+                                      : null,
+                                  color: isActive
+                                      ? null
+                                      : Colors.white.withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(10),
                                 ),
                               ),
-                            AnimatedContainer(
-                              duration: const Duration(milliseconds: 220),
-                              width: 24,
-                              height: barHeight,
-                              decoration: BoxDecoration(
-                                gradient: isActive
-                                    ? const LinearGradient(
-                                        colors: [KuriColors.limeAccent, Color(0xFF84CC16)],
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.bottomCenter,
-                                      )
-                                    : null,
-                                color: isActive
-                                    ? null
-                                    : Colors.white.withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(10),
+                              const SizedBox(height: 8),
+                              Text(
+                                labels[i],
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: isActive
+                                      ? KuriColors.limeAccent
+                                      : Colors.white.withValues(alpha: 0.65),
+                                  fontSize: 11,
+                                  fontWeight: isActive ? FontWeight.w800 : FontWeight.w500,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              labels[i],
-                              style: TextStyle(
-                                color: isActive
-                                    ? KuriColors.limeAccent
-                                    : Colors.white.withValues(alpha: 0.65),
-                                fontSize: 11,
-                                fontWeight: isActive ? FontWeight.w800 : FontWeight.w500,
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                    );
-                  }),
+                      );
+                    }),
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -215,7 +255,10 @@ class _CycleAnalyticsCardState extends State<CycleAnalyticsCard> {
     final selected = _selectedMode == index;
     return Expanded(
       child: GestureDetector(
-        onTap: () => setState(() => _selectedMode = index),
+        onTap: () => setState(() {
+          _selectedMode = index;
+          _activeBarIndex = 0;
+        }),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(vertical: 10),

@@ -72,3 +72,34 @@ export async function listAuditLogs(req, res) {
   const logs = await adminService.listAuditLogsAdmin(req.validatedQuery || {});
   res.status(200).json({ success: true, data: logs });
 }
+
+export async function listPlans(_req, res) {
+  const plans = await adminService.listPremiumPlansAdmin();
+  res.status(200).json({ success: true, data: { plans } });
+}
+
+export async function createPlan(req, res) {
+  const plan = await adminService.createPremiumPlan(req.body);
+  res.status(201).json({
+    success: true,
+    message: 'Premium plan created',
+    data: { plan },
+  });
+}
+
+export async function updatePlan(req, res) {
+  const plan = await adminService.updatePremiumPlan(req.params.planId, req.body);
+  res.status(200).json({
+    success: true,
+    message: 'Premium plan updated',
+    data: { plan },
+  });
+}
+
+export async function deletePlan(req, res) {
+  await adminService.deletePremiumPlan(req.params.planId);
+  res.status(200).json({
+    success: true,
+    message: 'Premium plan deleted',
+  });
+}
