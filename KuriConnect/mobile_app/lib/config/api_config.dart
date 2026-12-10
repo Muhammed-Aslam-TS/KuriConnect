@@ -3,6 +3,6 @@ class ApiConfig {
 
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://192.168.1.19:5000/api/v1',
+    defaultValue: 'http://192.168.1.9:5000/api/v1',
   );
 }

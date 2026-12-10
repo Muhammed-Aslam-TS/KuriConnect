@@ -1,8 +1,29 @@
-import { Landmark, Lock, Mail, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { Eye, EyeOff, Landmark, Lock, Mail, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
+
+const EMAIL_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+
+function validateLoginFields({ email, password }) {
+  const errors = {};
+  const trimmedEmail = email.trim();
+
+  if (!trimmedEmail) {
+    errors.email = 'Admin email is required';
+  } else if (!EMAIL_REGEX.test(trimmedEmail)) {
+    errors.email = 'Enter a valid email address';
+  }
+
+  if (!password) {
+    errors.password = 'Password is required';
+  } else if (password.length < 8) {
+    errors.password = 'Password must be at least 8 characters';
+  }
+
+  return errors;
+}
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -11,15 +32,24 @@ export function LoginPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+
+    const validationErrors = validateLoginFields({ email, password });
+    setFieldErrors(validationErrors);
+    if (Object.keys(validationErrors).length > 0) {
+      return;
+    }
+
     setSubmitting(true);
     try {
-      await login(email, password);
+      await login(email.trim(), password);
       navigate('/', { replace: true });
     } catch (err) {
       setError(err.message || 'Sign in failed');
@@ -58,9 +88,9 @@ export function LoginPage() {
         <div className="flex items-center gap-3 mb-6">
           <div
             className="w-12 h-12 rounded-2xl flex items-center justify-center"
-            style={{ backgroundColor: '#166534' }}
+            style={{ backgroundColor: '#14452F' }}
           >
-            <Landmark className="w-6 h-6 text-white" />
+            <Landmark className="w-6 h-6 text-[#BEF264]" />
           </div>
           <div>
             <h1 className="font-display font-bold text-2xl">KuriConnect</h1>
@@ -87,7 +117,7 @@ export function LoginPage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div>
             <label className="block text-xs font-semibold mb-1.5">Admin Email</label>
             <div className="relative">
@@ -97,13 +127,21 @@ export function LoginPage() {
               />
               <input
                 type="email"
-                required
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (fieldErrors.email) {
+                    setFieldErrors((prev) => ({ ...prev, email: '' }));
+                  }
+                }}
                 placeholder="admin@kuriconnect.local"
                 className="kc-input w-full pl-10"
+                style={fieldErrors.email ? { borderColor: '#DC2626' } : undefined}
               />
             </div>
+            {fieldErrors.email && (
+              <p className="mt-1 text-xs font-medium text-[#DC2626]">{fieldErrors.email}</p>
+            )}
           </div>
 
           <div>
@@ -114,14 +152,31 @@ export function LoginPage() {
                 style={{ color: 'var(--kc-secondary-text)' }}
               />
               <input
-                type="password"
-                required
+                type={showPassword ? 'text' : 'password'}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (fieldErrors.password) {
+                    setFieldErrors((prev) => ({ ...prev, password: '' }));
+                  }
+                }}
                 placeholder="••••••••••••"
-                className="kc-input w-full pl-10"
+                className="kc-input w-full pl-10 pr-10"
+                style={fieldErrors.password ? { borderColor: '#DC2626' } : undefined}
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((s) => !s)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1"
+                style={{ color: 'var(--kc-secondary-text)' }}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
+            {fieldErrors.password && (
+              <p className="mt-1 text-xs font-medium text-[#DC2626]">{fieldErrors.password}</p>
+            )}
           </div>
 
           <button
