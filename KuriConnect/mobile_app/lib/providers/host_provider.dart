@@ -161,6 +161,22 @@ class HostProvider extends ChangeNotifier {
     await loadDashboardAndSchemes();
   }
 
+  Future<SchemeModel> updateScheme(
+    String schemeId,
+    Map<String, dynamic> payload,
+  ) async {
+    final res = await apiClient.request(
+      '/host/schemes/$schemeId',
+      method: 'PATCH',
+      body: payload,
+    );
+    final updated = SchemeModel.fromJson(
+      res['data']['scheme'] as Map<String, dynamic>,
+    );
+    await loadDashboardAndSchemes();
+    return updated;
+  }
+
   Future<void> submitForCompliance(String schemeId) async {
     await apiClient.request(
       '/host/schemes/$schemeId/submit-compliance',

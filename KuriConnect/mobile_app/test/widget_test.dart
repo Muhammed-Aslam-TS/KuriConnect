@@ -386,4 +386,158 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Active Schemes Used: 2 / 25'), findsOneWidget);
   });
+
+  testWidgets('SchemesScreen opens Edit Scheme sheet with prefilled fields and submits PATCH',
+      (tester) async {
+    Map<String, dynamic>? capturedPatchBody;
+    String? capturedMethod;
+    String? capturedPath;
+    String currentTitle = 'Emerald Initial Scheme';
+    int currentDueDay = 10;
+
+    final mockHttp = MockClient((req) async {
+      if (req.url.path.endsWith('/host/overview')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {'kpis': {}, 'cycleTrend': []},
+          }),
+          200,
+        );
+      }
+      if (req.url.path.endsWith('/host/reference-data')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'jurisdictions': [
+                {
+                  'jurisdictionCode': 'IN-KL',
+                  'name': 'Kerala',
+                  'permittedModes': ['DRAW', 'AUCTION', 'HYBRID'],
+                  'maxCommissionPercent': '5.00',
+                },
+              ],
+            },
+          }),
+          200,
+        );
+      }
+      if (req.url.path.endsWith('/host/schemes/scheme-edit-1') && req.method == 'PATCH') {
+        capturedMethod = req.method;
+        capturedPath = req.url.path;
+        capturedPatchBody = jsonDecode(req.body) as Map<String, dynamic>;
+        currentTitle = capturedPatchBody!['title'] as String;
+        currentDueDay = capturedPatchBody!['paymentDueDayOfMonth'] as int;
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'scheme': {
+                '_id': 'scheme-edit-1',
+                'schemeCode': 'KC-EDIT-01',
+                'title': currentTitle,
+                'mode': 'DRAW',
+                'jurisdiction': 'IN-KL',
+                'totalValue': '100000.00',
+                'memberCapacity': 10,
+                'totalCycles': 10,
+                'currentCycle': 1,
+                'installmentAmount': '10000.00',
+                'commissionPercent': '2.50',
+                'serviceCharge': '150.00',
+                'paymentDueDayOfMonth': currentDueDay,
+                'complianceStatus': 'APPROVED',
+                'liveOperationsEnabled': true,
+                'status': 'ACTIVE',
+                'rules': {
+                  'allowDuplicateWinners': false,
+                  'requireZeroArrears': true,
+                  'prizeCalculationFormula': 'FIXED_POOL',
+                },
+              },
+            },
+          }),
+          200,
+        );
+      }
+      if (req.url.path.endsWith('/host/schemes')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'schemes': [
+                {
+                  '_id': 'scheme-edit-1',
+                  'schemeCode': 'KC-EDIT-01',
+                  'title': currentTitle,
+                  'mode': 'DRAW',
+                  'jurisdiction': 'IN-KL',
+                  'totalValue': '100000.00',
+                  'memberCapacity': 10,
+                  'totalCycles': 10,
+                  'currentCycle': 1,
+                  'installmentAmount': '10000.00',
+                  'commissionPercent': '2.50',
+                  'serviceCharge': '150.00',
+                  'paymentDueDayOfMonth': currentDueDay,
+                  'complianceStatus': 'APPROVED',
+                  'liveOperationsEnabled': true,
+                  'status': 'ACTIVE',
+                  'rules': {
+                    'allowDuplicateWinners': false,
+                    'requireZeroArrears': true,
+                    'prizeCalculationFormula': 'FIXED_POOL',
+                  },
+                },
+              ],
+            },
+          }),
+          200,
+        );
+      }
+      return http.Response('{}', 404);
+    });
+
+    final hostProvider = HostProvider(apiClient: ApiClient(httpClient: mockHttp));
+    await hostProvider.loadDashboardAndSchemes();
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: hostProvider,
+        child: MaterialApp(
+          theme: KuriTheme.light(),
+          home: const SchemesScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Emerald Initial Scheme'), findsOneWidget);
+    await tester.tap(find.byTooltip('Edit Scheme'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit Chitty Scheme'), findsOneWidget);
+    expect(find.text('KC-EDIT-01'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Scheme Title'),
+      'Emerald Updated Scheme',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Monthly Payment Due Day (1–31)'),
+      '21',
+    );
+
+    await tester.ensureVisible(find.text('Save Changes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save Changes'));
+    await tester.pumpAndSettle();
+
+    expect(capturedMethod, 'PATCH');
+    expect(capturedPath, endsWith('/host/schemes/scheme-edit-1'));
+    expect(capturedPatchBody?['title'], 'Emerald Updated Scheme');
+    expect(capturedPatchBody?['paymentDueDayOfMonth'], 21);
+    expect(find.text('Emerald Updated Scheme'), findsOneWidget);
+  });
 }

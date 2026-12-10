@@ -117,6 +117,15 @@ class SchemesScreen extends StatelessWidget {
                                     ),
                                   ),
                                 ),
+                                IconButton(
+                                  onPressed: () => _openEditDialog(context, scheme),
+                                  icon: const Icon(Icons.edit_outlined, size: 20),
+                                  tooltip: 'Edit Scheme',
+                                  color: KuriColors.primaryGreen,
+                                  visualDensity: VisualDensity.compact,
+                                  constraints: const BoxConstraints(),
+                                  padding: const EdgeInsets.only(right: 6),
+                                ),
                                 StatusBadge(value: scheme.mode),
                               ],
                             ),
@@ -185,16 +194,31 @@ class SchemesScreen extends StatelessWidget {
   }
 
   Future<void> _openCreateDialog(BuildContext context) async {
-    await showModalBottomSheet<void>(
+    await showModalBottomSheet<SchemeModel?>(
       context: context,
       isScrollControlled: true,
       builder: (_) => const CreateSchemeSheet(),
     );
   }
+
+  Future<void> _openEditDialog(BuildContext context, SchemeModel scheme) async {
+    final updated = await showModalBottomSheet<SchemeModel?>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => CreateSchemeSheet(existingScheme: scheme),
+    );
+    if (updated != null && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Scheme "${updated.title}" updated')),
+      );
+    }
+  }
 }
 
 class CreateSchemeSheet extends StatefulWidget {
-  const CreateSchemeSheet({super.key});
+  final SchemeModel? existingScheme;
+
+  const CreateSchemeSheet({super.key, this.existingScheme});
 
   @override
   State<CreateSchemeSheet> createState() => _CreateSchemeSheetState();
@@ -212,15 +236,54 @@ class _CreateSchemeSheetState extends State<CreateSchemeSheet> {
 
   String _mode = 'DRAW';
   String _jurisdiction = '';
+  String _status = 'ACTIVE';
   bool _allowDuplicate = false;
   bool _requireZeroArrears = true;
   bool _submitted = false;
   bool _submitting = false;
   String? _apiError;
 
+  bool get _isEditing => widget.existingScheme != null;
+
+  String _formatNumericInput(String raw, {bool emptyIfZero = false}) {
+    final parsed = double.tryParse(raw.trim());
+    if (parsed == null) return raw.trim();
+    if (emptyIfZero && parsed == 0) return '';
+    if (parsed == parsed.roundToDouble()) {
+      return parsed.toInt().toString();
+    }
+    return parsed.toString();
+  }
+
   @override
   void initState() {
     super.initState();
+    final existing = widget.existingScheme;
+    if (existing != null) {
+      _codeCtrl = TextEditingController(text: existing.schemeCode);
+      _titleCtrl.text = existing.title;
+      _totalCtrl.text = _formatNumericInput(existing.totalValue);
+      _capCtrl.text = existing.memberCapacity.toString();
+      _commCtrl.text = _formatNumericInput(
+        existing.commissionPercent,
+        emptyIfZero: true,
+      );
+      _serviceChargeCtrl.text = _formatNumericInput(
+        existing.serviceCharge,
+        emptyIfZero: true,
+      );
+      _dueDayCtrl.text = existing.paymentDueDayOfMonth.toString();
+      _mode = existing.mode;
+      _jurisdiction = existing.jurisdiction;
+      _status = const ['DRAFT', 'ACTIVE', 'COMPLETED', 'CANCELLED']
+              .contains(existing.status)
+          ? existing.status
+          : 'ACTIVE';
+      _allowDuplicate = existing.allowDuplicateWinners;
+      _requireZeroArrears = existing.requireZeroArrears;
+      return;
+    }
+
     _codeCtrl = TextEditingController(
       text: 'KC-${DateTime.now().millisecondsSinceEpoch % 10000}',
     );
@@ -272,22 +335,44 @@ class _CreateSchemeSheetState extends State<CreateSchemeSheet> {
       final serviceCharge = serviceText.isEmpty ? 0.0 : double.parse(serviceText);
       final dueDay = int.parse(_dueDayCtrl.text.trim());
 
-      await context.read<HostProvider>().createScheme({
-        'schemeCode': _codeCtrl.text.trim().toUpperCase(),
-        'title': _titleCtrl.text.trim(),
-        'mode': _mode,
-        'jurisdiction': _jurisdiction,
-        'totalValue': totalValue,
-        'memberCapacity': memberCapacity,
-        'commissionPercent': commissionPercent,
-        'serviceCharge': serviceCharge,
-        'paymentDueDayOfMonth': dueDay,
-        'rules': {
-          'allowDuplicateWinners': _allowDuplicate,
-          'requireZeroArrears': _requireZeroArrears,
-        },
-      });
-      if (mounted) Navigator.pop(context);
+      if (_isEditing) {
+        final updated = await context.read<HostProvider>().updateScheme(
+          widget.existingScheme!.id,
+          {
+            'title': _titleCtrl.text.trim(),
+            'mode': _mode,
+            'jurisdiction': _jurisdiction,
+            'totalValue': totalValue,
+            'memberCapacity': memberCapacity,
+            'commissionPercent': commissionPercent,
+            'serviceCharge': serviceCharge,
+            'paymentDueDayOfMonth': dueDay,
+            'status': _status,
+            'rules': {
+              'allowDuplicateWinners': _allowDuplicate,
+              'requireZeroArrears': _requireZeroArrears,
+            },
+          },
+        );
+        if (mounted) Navigator.pop(context, updated);
+      } else {
+        await context.read<HostProvider>().createScheme({
+          'schemeCode': _codeCtrl.text.trim().toUpperCase(),
+          'title': _titleCtrl.text.trim(),
+          'mode': _mode,
+          'jurisdiction': _jurisdiction,
+          'totalValue': totalValue,
+          'memberCapacity': memberCapacity,
+          'commissionPercent': commissionPercent,
+          'serviceCharge': serviceCharge,
+          'paymentDueDayOfMonth': dueDay,
+          'rules': {
+            'allowDuplicateWinners': _allowDuplicate,
+            'requireZeroArrears': _requireZeroArrears,
+          },
+        });
+        if (mounted) Navigator.pop(context);
+      }
     } catch (e) {
       if (mounted) setState(() => _apiError = e.toString());
     } finally {
@@ -327,9 +412,9 @@ class _CreateSchemeSheetState extends State<CreateSchemeSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Configure New Chitty Scheme',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              Text(
+                _isEditing ? 'Edit Chitty Scheme' : 'Configure New Chitty Scheme',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 14),
               if (_apiError != null) ...[
@@ -352,11 +437,14 @@ class _CreateSchemeSheetState extends State<CreateSchemeSheet> {
               ],
               TextFormField(
                 controller: _codeCtrl,
+                readOnly: _isEditing,
+                enabled: !_isEditing,
                 textInputAction: TextInputAction.next,
-                validator: SchemeFormValidators.validateSchemeCode,
-                decoration: const InputDecoration(
+                validator: _isEditing ? null : SchemeFormValidators.validateSchemeCode,
+                decoration: InputDecoration(
                   labelText: 'Scheme Code',
                   hintText: 'KC-2026-01',
+                  helperText: _isEditing ? 'Scheme code cannot be changed' : null,
                 ),
               ),
               const SizedBox(height: 10),
@@ -377,7 +465,13 @@ class _CreateSchemeSheetState extends State<CreateSchemeSheet> {
                     child: DropdownButtonFormField<String>(
                       initialValue: _mode,
                       isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Mode'),
+                      decoration: InputDecoration(
+                        labelText: 'Mode',
+                        helperText: selectedRule != null
+                            ? 'Allowed: ${selectedRule.permittedModes.join(', ')}'
+                            : null,
+                        helperMaxLines: 2,
+                      ),
                       items: const [
                         DropdownMenuItem(value: 'DRAW', child: Text('DRAW')),
                         DropdownMenuItem(value: 'AUCTION', child: Text('AUCTION')),
@@ -400,14 +494,20 @@ class _CreateSchemeSheetState extends State<CreateSchemeSheet> {
                       isExpanded: true,
                       decoration: const InputDecoration(labelText: 'Jurisdiction'),
                       hint: const Text('No rules loaded'),
-                      items: host.jurisdictions
-                          .map(
-                            (j) => DropdownMenuItem(
-                              value: j.code,
-                              child: Text(j.code),
-                            ),
-                          )
-                          .toList(),
+                      items: [
+                        ...host.jurisdictions.map(
+                          (j) => DropdownMenuItem(
+                            value: j.code,
+                            child: Text(j.code),
+                          ),
+                        ),
+                        if (_jurisdiction.isNotEmpty &&
+                            !host.jurisdictions.any((j) => j.code == _jurisdiction))
+                          DropdownMenuItem(
+                            value: _jurisdiction,
+                            child: Text(_jurisdiction),
+                          ),
+                      ],
                       validator: SchemeFormValidators.validateJurisdiction,
                       onChanged: (v) {
                         if (v != null) setState(() => _jurisdiction = v);
@@ -518,6 +618,23 @@ class _CreateSchemeSheetState extends State<CreateSchemeSheet> {
                   prefixIcon: Icon(Icons.event_available_outlined),
                 ),
               ),
+              if (_isEditing) ...[
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: _status,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Scheme Status'),
+                  items: const [
+                    DropdownMenuItem(value: 'ACTIVE', child: Text('ACTIVE')),
+                    DropdownMenuItem(value: 'DRAFT', child: Text('DRAFT')),
+                    DropdownMenuItem(value: 'COMPLETED', child: Text('COMPLETED')),
+                    DropdownMenuItem(value: 'CANCELLED', child: Text('CANCELLED')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setState(() => _status = v);
+                  },
+                ),
+              ],
               const SizedBox(height: 8),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -534,7 +651,11 @@ class _CreateSchemeSheetState extends State<CreateSchemeSheet> {
               const SizedBox(height: 12),
               ElevatedButton(
                 onPressed: _submitting ? null : _handleSubmit,
-                child: Text(_submitting ? 'Creating Scheme...' : 'Create Scheme'),
+                child: Text(
+                  _submitting
+                      ? (_isEditing ? 'Saving Changes...' : 'Creating Scheme...')
+                      : (_isEditing ? 'Save Changes' : 'Create Scheme'),
+                ),
               ),
             ],
           ),

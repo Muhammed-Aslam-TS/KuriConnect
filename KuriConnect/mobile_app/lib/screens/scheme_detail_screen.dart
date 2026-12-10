@@ -4,6 +4,7 @@ import '../config/app_theme.dart';
 import '../models/host_models.dart';
 import '../providers/host_provider.dart';
 import '../widgets/status_badge.dart';
+import 'schemes_screen.dart';
 
 class SchemeDetailScreen extends StatefulWidget {
   final SchemeModel scheme;
@@ -22,12 +23,14 @@ class _SchemeDetailScreenState extends State<SchemeDetailScreen>
   List<AuctionModel> _auctions = [];
   bool _loading = true;
   late int _selectedCycle;
+  late SchemeModel _scheme;
 
   @override
   void initState() {
     super.initState();
+    _scheme = widget.scheme;
     _tabController = TabController(length: 4, vsync: this);
-    _selectedCycle = widget.scheme.currentCycle;
+    _selectedCycle = _scheme.currentCycle;
     _loadData();
   }
 
@@ -42,9 +45,9 @@ class _SchemeDetailScreenState extends State<SchemeDetailScreen>
     final host = context.read<HostProvider>();
     try {
       final results = await Future.wait([
-        host.fetchMembers(widget.scheme.id),
-        host.fetchInstallments(widget.scheme.id, _selectedCycle),
-        host.fetchAuctions(widget.scheme.id),
+        host.fetchMembers(_scheme.id),
+        host.fetchInstallments(_scheme.id, _selectedCycle),
+        host.fetchAuctions(_scheme.id),
       ]);
       if (mounted) {
         setState(() {
@@ -58,13 +61,40 @@ class _SchemeDetailScreenState extends State<SchemeDetailScreen>
     }
   }
 
+  Future<void> _openEditSchemeSheet() async {
+    final updated = await showModalBottomSheet<SchemeModel?>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => CreateSchemeSheet(existingScheme: _scheme),
+    );
+    if (updated != null && mounted) {
+      setState(() {
+        _scheme = updated;
+        if (_selectedCycle > updated.totalCycles) {
+          _selectedCycle = updated.currentCycle;
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Scheme "${updated.title}" updated')),
+      );
+      await _loadData();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final s = widget.scheme;
+    final s = _scheme;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(s.title),
+        actions: [
+          IconButton(
+            onPressed: _openEditSchemeSheet,
+            icon: const Icon(Icons.edit_outlined),
+            tooltip: 'Edit Scheme',
+          ),
+        ],
         bottom: TabBar(
           controller: _tabController,
           isScrollable: true,
@@ -100,7 +130,7 @@ class _SchemeDetailScreenState extends State<SchemeDetailScreen>
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'Enrolled (${_members.length}/${widget.scheme.memberCapacity})',
+              'Enrolled (${_members.length}/${_scheme.memberCapacity})',
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
             ElevatedButton.icon(
@@ -159,7 +189,7 @@ class _SchemeDetailScreenState extends State<SchemeDetailScreen>
             DropdownButton<int>(
               value: _selectedCycle,
               items: List.generate(
-                widget.scheme.totalCycles,
+                _scheme.totalCycles,
                 (i) => DropdownMenuItem(value: i + 1, child: Text('Cycle ${i + 1}')),
               ),
               onChanged: (val) {
@@ -197,7 +227,7 @@ class _SchemeDetailScreenState extends State<SchemeDetailScreen>
                                 await context
                                     .read<HostProvider>()
                                     .payInstallmentViaRazorpay(
-                                      widget.scheme.id,
+                                      _scheme.id,
                                       memberId: rec.memberId,
                                       cycleNumber: _selectedCycle,
                                     );
@@ -221,7 +251,7 @@ class _SchemeDetailScreenState extends State<SchemeDetailScreen>
                           OutlinedButton(
                             onPressed: () async {
                               await context.read<HostProvider>().recordInstallment(
-                                    widget.scheme.id,
+                                    _scheme.id,
                                     memberId: rec.memberId,
                                     cycleNumber: _selectedCycle,
                                     amountPaid: double.tryParse(rec.amountDue) ?? 0,
@@ -247,7 +277,7 @@ class _SchemeDetailScreenState extends State<SchemeDetailScreen>
   }
 
   Widget _buildAuctionsTab() {
-    final s = widget.scheme;
+    final s = _scheme;
     if (s.mode == 'DRAW') {
       return const Center(
         child: Padding(
@@ -362,7 +392,7 @@ class _SchemeDetailScreenState extends State<SchemeDetailScreen>
   }
 
   Widget _buildRulesTab() {
-    final s = widget.scheme;
+    final s = _scheme;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -372,9 +402,21 @@ class _SchemeDetailScreenState extends State<SchemeDetailScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Configured Business & Compliance Rules',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Configured Business & Compliance Rules',
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _openEditSchemeSheet,
+                      icon: const Icon(Icons.edit_outlined, size: 16),
+                      label: const Text('Edit'),
+                    ),
+                  ],
                 ),
                 const Divider(height: 22),
                 _ruleRow('Scheme Code', s.schemeCode),
@@ -450,7 +492,7 @@ class _SchemeDetailScreenState extends State<SchemeDetailScreen>
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
             onPressed: () async {
-              await context.read<HostProvider>().addMember(widget.scheme.id, {
+              await context.read<HostProvider>().addMember(_scheme.id, {
                 'memberNumber': numCtrl.text,
                 'fullName': nameCtrl.text,
                 'phone': phoneCtrl.text,
@@ -504,7 +546,7 @@ class _SchemeDetailScreenState extends State<SchemeDetailScreen>
           ElevatedButton(
             onPressed: () async {
               await context.read<HostProvider>().submitBid(
-                    widget.scheme.id,
+                    _scheme.id,
                     auctionId,
                     memberId: selectedMemberId,
                     bidDiscountPercent: double.tryParse(pctCtrl.text) ?? 10,

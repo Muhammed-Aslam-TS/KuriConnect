@@ -9,6 +9,9 @@ process.env.MONGODB_URI =
   process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017/kuriconnect_host_test';
 process.env.JWT_ACCESS_SECRET = 'kuriconnect_test_access_secret_minimum_32_characters_long';
 process.env.BCRYPT_ROUNDS = '10';
+process.env.RAZORPAY_KEY_ID = '';
+process.env.RAZORPAY_KEY_SECRET = '';
+process.env.RAZORPAY_WEBHOOK_SECRET = '';
 
 const { resetEnvCache } = await import('../src/config/env.js');
 resetEnvCache();
@@ -284,5 +287,94 @@ describe('Phase 4 Backend: Chitty Host Scheme, Member, Installment, Auction & Pl
     assert.equal(instRes.status, 200);
     assert.equal(instRes.body.data.paymentDueDayOfMonth, 15);
     assert.equal(new Date(instRes.body.data.dueDate).getUTCDate(), 15);
+  });
+
+  it('edits scheme details, recomputes installmentAmount, and enforces enrollment/activity guards', async () => {
+    const createRes = await request(app)
+      .post('/api/v1/host/schemes')
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({
+        schemeCode: 'KC-EDIT-TEST-01',
+        title: 'Original Editable Scheme',
+        mode: 'DRAW',
+        jurisdiction: 'IN-KL',
+        totalValue: 60000,
+        memberCapacity: 6,
+        commissionPercent: 2,
+        serviceCharge: 100,
+        paymentDueDayOfMonth: 8,
+      });
+    assert.equal(createRes.status, 201);
+    const editSchemeId = createRes.body.data.scheme._id;
+
+    // Enroll 2 members
+    const m1 = await request(app)
+      .post(`/api/v1/host/schemes/${editSchemeId}/members`)
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({ memberNumber: 'M-001', fullName: 'Edit Member 1', phone: '+919777777701' });
+    await request(app)
+      .post(`/api/v1/host/schemes/${editSchemeId}/members`)
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({ memberNumber: 'M-002', fullName: 'Edit Member 2', phone: '+919777777702' });
+
+    // Edit title, totalValue, memberCapacity, fees, due day, and suspend temporarily
+    const patchRes = await request(app)
+      .patch(`/api/v1/host/schemes/${editSchemeId}`)
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({
+        title: 'Updated Harvest Kuri',
+        totalValue: 100000,
+        memberCapacity: 10,
+        commissionPercent: 4,
+        serviceCharge: 250,
+        paymentDueDayOfMonth: 20,
+        status: 'DRAFT',
+        rules: { allowDuplicateWinners: true },
+      });
+    assert.equal(patchRes.status, 200);
+    assert.equal(patchRes.body.data.scheme.title, 'Updated Harvest Kuri');
+    assert.equal(patchRes.body.data.scheme.totalValue, '100000.00');
+    assert.equal(patchRes.body.data.scheme.memberCapacity, 10);
+    assert.equal(patchRes.body.data.scheme.totalCycles, 10);
+    assert.equal(patchRes.body.data.scheme.installmentAmount, '10000.00');
+    assert.equal(patchRes.body.data.scheme.commissionPercent, '4.00');
+    assert.equal(patchRes.body.data.scheme.serviceCharge, '250.00');
+    assert.equal(patchRes.body.data.scheme.paymentDueDayOfMonth, 20);
+    assert.equal(patchRes.body.data.scheme.status, 'DRAFT');
+    assert.equal(patchRes.body.data.scheme.liveOperationsEnabled, false);
+    assert.equal(patchRes.body.data.scheme.rules.allowDuplicateWinners, true);
+
+    // Block reducing capacity below 2 enrolled members (minimum schema int is 2; enroll 3rd or test capacity 2 -> ok, so test activity guard + capacity conflict with 3 members)
+    await request(app)
+      .post(`/api/v1/host/schemes/${editSchemeId}/members`)
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({ memberNumber: 'M-003', fullName: 'Edit Member 3', phone: '+919777777703' });
+
+    const capConflictRes = await request(app)
+      .patch(`/api/v1/host/schemes/${editSchemeId}`)
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({ memberCapacity: 2 });
+    assert.equal(capConflictRes.status, 409);
+
+    // Record paid installment -> block totalValue change, still allow mode change before any draw/auction
+    await request(app)
+      .post(`/api/v1/host/schemes/${editSchemeId}/installments/record`)
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({ memberId: m1.body.data.member._id, cycleNumber: 1, amountPaid: 10000 });
+
+    const valueConflictRes = await request(app)
+      .patch(`/api/v1/host/schemes/${editSchemeId}`)
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({ totalValue: 120000 });
+    assert.equal(valueConflictRes.status, 409);
+
+    const reactivateRes = await request(app)
+      .patch(`/api/v1/host/schemes/${editSchemeId}`)
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({ status: 'ACTIVE', mode: 'HYBRID', paymentDueDayOfMonth: 22 });
+    assert.equal(reactivateRes.status, 200);
+    assert.equal(reactivateRes.body.data.scheme.liveOperationsEnabled, true);
+    assert.equal(reactivateRes.body.data.scheme.mode, 'HYBRID');
+    assert.equal(reactivateRes.body.data.scheme.paymentDueDayOfMonth, 22);
   });
 });

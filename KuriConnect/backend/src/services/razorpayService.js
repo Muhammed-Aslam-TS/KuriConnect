@@ -356,3 +356,49 @@ export async function listAllPaymentsAdmin() {
     .sort({ createdAt: -1 })
     .limit(150);
 }
+
+export async function updatePaymentAdmin(paymentId, payload, adminUser, req = null) {
+  const tx = await PaymentTransaction.findById(paymentId);
+  if (!tx) {
+    throw new AppError('Payment transaction not found', 404, ERROR_CODES.NOT_FOUND);
+  }
+
+  const previousStatus = tx.status;
+  if (payload.status !== undefined) {
+    tx.status = payload.status;
+  }
+  if (payload.razorpayPaymentId !== undefined) {
+    const trimmed = payload.razorpayPaymentId.trim();
+    tx.razorpayPaymentId = trimmed || null;
+  }
+  if (payload.failureReason !== undefined) {
+    tx.failureReason = payload.failureReason.trim();
+  }
+  if (payload.adminNote !== undefined) {
+    tx.metadata = {
+      ...(tx.metadata || {}),
+      adminNote: payload.adminNote.trim(),
+      updatedBy: adminUser?._id?.toString() || 'admin',
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  if (
+    tx.status === TRANSACTION_STATUS.PAID &&
+    previousStatus !== TRANSACTION_STATUS.PAID &&
+    !tx.fulfilledAt
+  ) {
+    tx.fulfilledAt = new Date();
+  }
+
+  await tx.save();
+
+  if (tx.status === TRANSACTION_STATUS.PAID && previousStatus !== TRANSACTION_STATUS.PAID) {
+    await fulfillTransaction(tx, tx.hostId, req);
+  }
+
+  return PaymentTransaction.findById(tx._id)
+    .populate('hostId', 'fullName email hostProfile')
+    .populate('planId', 'planCode name billingCycle')
+    .populate('schemeId', 'schemeCode title');
+}

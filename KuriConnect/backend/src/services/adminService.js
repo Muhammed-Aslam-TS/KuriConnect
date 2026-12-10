@@ -1,9 +1,12 @@
 import {
+  AUTH_AUDIT_EVENTS,
   COMPLIANCE_DECISIONS,
   COMPLIANCE_STATUS,
   ERROR_CODES,
   KYC_STATUS,
+  PRIZE_FORMULAS,
   ROLES,
+  SCHEME_MODES,
   SCHEME_STATUS,
   USER_STATUS,
 } from '../config/constants.js';
@@ -17,11 +20,14 @@ import {
   Installment,
   JurisdictionRule,
   PremiumPlan,
+  RefreshToken,
   Scheme,
   SchemeTemplate,
   User,
 } from '../models/index.js';
 import { decimalToString, toDecimal128 } from '../utils/decimal.js';
+import { recordAuthAudit } from './auditService.js';
+import { subscribeHostToPlan } from './planService.js';
 
 /**
  * Computes Super Admin dashboard KPIs, green chart datasets, and recent audit highlights.
@@ -155,9 +161,9 @@ export async function reviewSchemeCompliance(
   });
 
   if (decision === COMPLIANCE_DECISIONS.APPROVED) {
-    if (!host || host.status !== USER_STATUS.ACTIVE || host.hostProfile?.kycStatus !== KYC_STATUS.VERIFIED) {
+    if (!host || host.status !== USER_STATUS.ACTIVE) {
       throw new AppError(
-        'Cannot approve scheme compliance until the Chitty Host is ACTIVE and KYC VERIFIED',
+        'Cannot approve scheme compliance until the Chitty Host is ACTIVE',
         403,
         ERROR_CODES.COMPLIANCE_GATE_BLOCKED
       );
@@ -234,8 +240,8 @@ export async function upsertJurisdictionRule(code, payload) {
     jurisdictionCode: normalizedCode,
     name: payload.name,
     permittedModes: payload.permittedModes,
-    requiresGovernmentPermit: payload.requiresGovernmentPermit,
-    requiresSecurityDeposit: payload.requiresSecurityDeposit,
+    requiresGovernmentPermit: Boolean(payload.requiresGovernmentPermit ?? false),
+    requiresSecurityDeposit: Boolean(payload.requiresSecurityDeposit ?? false),
     maxCommissionPercent: toDecimal128(payload.maxCommissionPercent),
     regulatoryNotes: payload.regulatoryNotes || '',
     isActive: payload.isActive ?? true,
@@ -270,6 +276,130 @@ export async function createSchemeTemplate(payload) {
     },
   });
   return doc;
+}
+
+export async function updateSchemeTemplate(templateId, payload) {
+  const tpl = await SchemeTemplate.findById(templateId);
+  if (!tpl) {
+    throw new AppError('Scheme template not found', 404, ERROR_CODES.NOT_FOUND);
+  }
+
+  if (payload.name !== undefined) tpl.name = payload.name.trim();
+  if (payload.version !== undefined) tpl.version = payload.version.trim();
+  if (payload.supportedModes !== undefined) tpl.supportedModes = payload.supportedModes;
+  if (payload.agreementSummary !== undefined) {
+    tpl.agreementSummary = payload.agreementSummary.trim();
+  }
+  if (payload.isActive !== undefined) tpl.isActive = payload.isActive;
+
+  if (payload.defaultRules) {
+    const dr = tpl.defaultRules || {};
+    if (payload.defaultRules.allowDuplicateWinners !== undefined) {
+      dr.allowDuplicateWinners = payload.defaultRules.allowDuplicateWinners;
+    }
+    if (payload.defaultRules.minPaidInstallmentsForEligibility !== undefined) {
+      dr.minPaidInstallmentsForEligibility =
+        payload.defaultRules.minPaidInstallmentsForEligibility;
+    }
+    if (payload.defaultRules.requireZeroArrears !== undefined) {
+      dr.requireZeroArrears = payload.defaultRules.requireZeroArrears;
+    }
+    if (payload.defaultRules.graceCycles !== undefined) {
+      dr.graceCycles = payload.defaultRules.graceCycles;
+    }
+    if (payload.defaultRules.prizeCalculationFormula !== undefined) {
+      dr.prizeCalculationFormula = payload.defaultRules.prizeCalculationFormula;
+    }
+    if (payload.defaultRules.minAuctionDiscountPercent !== undefined) {
+      dr.minAuctionDiscountPercent = toDecimal128(
+        payload.defaultRules.minAuctionDiscountPercent
+      );
+    }
+    if (payload.defaultRules.maxAuctionDiscountPercent !== undefined) {
+      dr.maxAuctionDiscountPercent = toDecimal128(
+        payload.defaultRules.maxAuctionDiscountPercent
+      );
+    }
+    if (payload.defaultRules.auctionTieBreakMode !== undefined) {
+      dr.auctionTieBreakMode = payload.defaultRules.auctionTieBreakMode;
+    }
+    tpl.defaultRules = dr;
+  }
+
+  await tpl.save();
+  return tpl;
+}
+
+export async function updateHostByAdmin(hostId, payload, adminUser, req = null) {
+  const host = await User.findOne({ _id: hostId, role: ROLES.CHITTY_HOST });
+  if (!host) {
+    throw new AppError('Chitty Host account not found', 404, ERROR_CODES.NOT_FOUND);
+  }
+
+  if (payload.fullName !== undefined) host.fullName = payload.fullName.trim();
+  if (payload.phone !== undefined) host.phone = payload.phone.trim();
+  if (payload.status !== undefined) host.status = payload.status;
+
+  host.hostProfile = host.hostProfile || {};
+  if (payload.businessName !== undefined) {
+    host.hostProfile.businessName = payload.businessName.trim();
+  }
+  if (payload.jurisdiction !== undefined) {
+    host.hostProfile.jurisdiction = payload.jurisdiction.toUpperCase().trim();
+  }
+  if (payload.licenseNumber !== undefined) {
+    host.hostProfile.licenseNumber = payload.licenseNumber.trim();
+  }
+  if (payload.kycStatus !== undefined) {
+    host.hostProfile.kycStatus = payload.kycStatus;
+    if (payload.kycStatus === KYC_STATUS.VERIFIED) {
+      host.hostProfile.verifiedAt = new Date();
+      host.hostProfile.verifiedBy = adminUser._id;
+    }
+  }
+  if (payload.kycNotes !== undefined) {
+    host.hostProfile.kycNotes = payload.kycNotes.trim();
+  }
+
+  await host.save();
+
+  if (host.status === USER_STATUS.SUSPENDED) {
+    await RefreshToken.updateMany(
+      { userId: host._id, isRevoked: false },
+      {
+        $set: {
+          isRevoked: true,
+          revokedAt: new Date(),
+          revokedReason: 'HOST_SUSPENDED',
+        },
+      }
+    );
+  }
+
+  if (payload.planCode || payload.planId) {
+    await subscribeHostToPlan(
+      host._id,
+      { planId: payload.planId, planCode: payload.planCode },
+      req,
+      { fromVerifiedGateway: true }
+    );
+  }
+
+  await recordAuthAudit({
+    eventType: AUTH_AUDIT_EVENTS.HOST_STATUS_UPDATED,
+    actorId: adminUser._id,
+    targetUserId: host._id,
+    email: host.email,
+    role: host.role,
+    req,
+    metadata: {
+      status: host.status,
+      kycStatus: host.hostProfile?.kycStatus,
+      planCode: payload.planCode || host.subscription?.planCode,
+    },
+  });
+
+  return User.findById(host._id);
 }
 
 export async function listDrawSessionsAdmin({ status, schemeId } = {}) {

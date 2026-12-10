@@ -134,6 +134,45 @@ router.post(
   asyncHandler(hostController.createScheme)
 );
 
+router.patch(
+  '/schemes/:schemeId',
+  validateRequest({
+    params: z.object({ schemeId: objectIdSchema }),
+    body: z
+      .object({
+        title: z.string().trim().min(3).max(160).optional(),
+        description: z.string().trim().max(1000).optional(),
+        mode: z.enum(Object.values(SCHEME_MODES)).optional(),
+        jurisdiction: z.string().trim().min(2).max(20).optional(),
+        totalValue: z.coerce.number().positive().optional(),
+        memberCapacity: z.coerce.number().int().min(2).max(500).optional(),
+        totalCycles: z.coerce.number().int().min(1).max(500).optional(),
+        installmentAmount: z.coerce.number().positive().optional(),
+        commissionPercent: z.coerce.number().min(0).max(20).optional(),
+        serviceCharge: z.coerce.number().min(0).optional(),
+        paymentDueDayOfMonth: z.coerce.number().int().min(1).max(31).optional(),
+        status: z.enum(Object.values(SCHEME_STATUS)).optional(),
+        rules: z
+          .object({
+            allowDuplicateWinners: z.boolean().optional(),
+            minPaidInstallmentsForEligibility: z.coerce.number().int().min(0).optional(),
+            requireZeroArrears: z.boolean().optional(),
+            graceCycles: z.coerce.number().int().min(0).optional(),
+            prizeCalculationFormula: z.enum(Object.values(PRIZE_FORMULAS)).optional(),
+            minAuctionDiscountPercent: z.coerce.number().min(0).max(100).optional(),
+            maxAuctionDiscountPercent: z.coerce.number().min(0).max(100).optional(),
+            auctionTieBreakMode: z.enum(Object.values(AUCTION_TIEBREAK_MODES)).optional(),
+            agreementTextSnapshot: z.string().trim().max(2000).optional(),
+          })
+          .optional(),
+      })
+      .refine((b) => Object.keys(b).length > 0, {
+        message: 'At least one field must be provided to update the scheme',
+      }),
+  }),
+  asyncHandler(hostController.updateScheme)
+);
+
 router.post(
   '/schemes/:schemeId/submit-compliance',
   validateRequest({ params: z.object({ schemeId: objectIdSchema }) }),

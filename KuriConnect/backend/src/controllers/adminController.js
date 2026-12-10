@@ -36,7 +36,8 @@ export async function listJurisdictions(_req, res) {
 }
 
 export async function upsertJurisdiction(req, res) {
-  const jurisdiction = await adminService.upsertJurisdictionRule(req.params.code, req.body);
+  const code = req.params.code || req.body.jurisdictionCode;
+  const jurisdiction = await adminService.upsertJurisdictionRule(code, req.body);
   res.status(200).json({
     success: true,
     message: 'Jurisdiction rule saved',
@@ -55,6 +56,29 @@ export async function createTemplate(req, res) {
     success: true,
     message: 'Scheme template created',
     data: { template },
+  });
+}
+
+export async function updateTemplate(req, res) {
+  const template = await adminService.updateSchemeTemplate(req.params.templateId, req.body);
+  res.status(200).json({
+    success: true,
+    message: 'Scheme template updated',
+    data: { template },
+  });
+}
+
+export async function updateHost(req, res) {
+  const host = await adminService.updateHostByAdmin(
+    req.params.hostId,
+    req.body,
+    req.user,
+    req
+  );
+  res.status(200).json({
+    success: true,
+    message: 'Chitty Host updated',
+    data: { host },
   });
 }
 

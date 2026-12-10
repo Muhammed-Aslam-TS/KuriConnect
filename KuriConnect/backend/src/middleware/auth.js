@@ -1,4 +1,4 @@
-import { ERROR_CODES, KYC_STATUS, ROLES, USER_STATUS } from '../config/constants.js';
+import { ERROR_CODES, ROLES, USER_STATUS } from '../config/constants.js';
 import { User } from '../models/User.js';
 import { verifyAccessToken } from '../services/tokenService.js';
 import { AppError } from './errorHandler.js';
@@ -72,22 +72,11 @@ export function requireRole(...allowedRoles) {
 }
 
 /**
- * Ensures Chitty Host accounts have verified KYC before operating schemes or draws.
+ * Ensures the caller is an authenticated account with active status (no KYC approval gate required).
  */
 export function requireVerifiedHost(req, _res, next) {
   if (!req.user) {
     return next(new AppError('Authentication required', 401, ERROR_CODES.UNAUTHORIZED));
-  }
-  if (req.user.role === ROLES.CHITTY_HOST) {
-    if (req.user.hostProfile?.kycStatus !== KYC_STATUS.VERIFIED) {
-      return next(
-        new AppError(
-          'Host KYC verification is required before operating live schemes',
-          403,
-          ERROR_CODES.COMPLIANCE_GATE_BLOCKED
-        )
-      );
-    }
   }
   return next();
 }

@@ -39,6 +39,15 @@ export async function createScheme(req, res) {
   });
 }
 
+export async function updateScheme(req, res) {
+  const scheme = await hostService.updateHostScheme(req.user._id, req.params.schemeId, req.body);
+  res.status(200).json({
+    success: true,
+    message: 'Scheme updated successfully',
+    data: { scheme },
+  });
+}
+
 export async function submitCompliance(req, res) {
   const scheme = await hostService.submitSchemeForCompliance(req.user._id, req.params.schemeId);
   res.status(200).json({

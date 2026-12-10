@@ -12,6 +12,7 @@ import {
 import { AppError } from '../middleware/errorHandler.js';
 import {
   Auction,
+  DrawSession,
   Installment,
   JurisdictionRule,
   Member,
@@ -265,6 +266,198 @@ export async function createHostScheme(hostId, payload) {
     startDate: payload.startDate ? new Date(payload.startDate) : undefined,
   });
 
+  return scheme;
+}
+
+export async function updateHostScheme(hostId, schemeId, payload) {
+  const scheme = await getOwnedScheme(schemeId, hostId);
+  const jurisdiction = (payload.jurisdiction ?? scheme.jurisdiction).toUpperCase().trim();
+  const mode = payload.mode ?? scheme.mode;
+
+  const rule = await JurisdictionRule.findOne({ jurisdictionCode: jurisdiction, isActive: true });
+  if (!rule) {
+    throw new AppError(
+      `Jurisdiction ${jurisdiction} is not configured or active`,
+      400,
+      ERROR_CODES.VALIDATION_ERROR
+    );
+  }
+
+  if (!rule.permittedModes.includes(mode)) {
+    throw new AppError(
+      `Scheme mode ${mode} is not legally permitted in ${jurisdiction}`,
+      403,
+      ERROR_CODES.COMPLIANCE_GATE_BLOCKED
+    );
+  }
+
+  const commissionPercent =
+    payload.commissionPercent !== undefined
+      ? Number(payload.commissionPercent)
+      : Number(decimalToString(scheme.commissionPercent) || 0);
+  const maxCommission = Number(decimalToString(rule.maxCommissionPercent) || 5);
+  if (commissionPercent > maxCommission) {
+    throw new AppError(
+      `Commission ${commissionPercent}% exceeds jurisdiction cap of ${maxCommission}%`,
+      400,
+      ERROR_CODES.VALIDATION_ERROR
+    );
+  }
+
+  const oldMemberCapacity = scheme.memberCapacity;
+  const newMemberCapacity =
+    payload.memberCapacity !== undefined ? Number(payload.memberCapacity) : oldMemberCapacity;
+
+  const activeMembersCount = await Member.countDocuments({
+    schemeId: scheme._id,
+    status: MEMBER_STATUS.ACTIVE,
+  });
+  if (newMemberCapacity < activeMembersCount) {
+    throw new AppError(
+      `Cannot reduce member capacity (${newMemberCapacity}) below enrolled members (${activeMembersCount})`,
+      409,
+      ERROR_CODES.CONFLICT
+    );
+  }
+
+  const summary = await getHostSubscriptionSummary(hostId);
+  if (summary.hasPlan) {
+    const { maxActiveSchemes, maxMembersPerScheme, activeSchemesCount } = summary.usage;
+    if (
+      payload.status === SCHEME_STATUS.ACTIVE &&
+      scheme.status !== SCHEME_STATUS.ACTIVE &&
+      maxActiveSchemes !== -1 &&
+      activeSchemesCount >= maxActiveSchemes
+    ) {
+      throw new AppError(
+        `Your ${summary.plan.name} plan allows up to ${maxActiveSchemes} active scheme(s). Upgrade your Premium Plan to activate more.`,
+        403,
+        ERROR_CODES.PLAN_LIMIT_REACHED
+      );
+    }
+    if (maxMembersPerScheme !== -1 && newMemberCapacity > maxMembersPerScheme) {
+      throw new AppError(
+        `Member capacity (${newMemberCapacity}) exceeds your ${summary.plan.name} plan limit of ${maxMembersPerScheme} members per scheme.`,
+        403,
+        ERROR_CODES.PLAN_LIMIT_REACHED
+      );
+    }
+  }
+
+  const existingTotalValue = Number(decimalToString(scheme.totalValue) || 0);
+  const newTotalValue =
+    payload.totalValue !== undefined ? Number(payload.totalValue) : existingTotalValue;
+  const modeChanged = payload.mode !== undefined && payload.mode !== scheme.mode;
+  const totalValueChanged =
+    payload.totalValue !== undefined && newTotalValue !== existingTotalValue;
+
+  if (modeChanged || totalValueChanged) {
+    const [hasDraw, hasAuction, hasPaidInstallment] = await Promise.all([
+      DrawSession.exists({ schemeId: scheme._id }),
+      Auction.exists({ schemeId: scheme._id }),
+      totalValueChanged
+        ? Installment.exists({
+            schemeId: scheme._id,
+            paymentStatus: { $in: [PAYMENT_STATUS.PAID, PAYMENT_STATUS.PARTIAL] },
+          })
+        : Promise.resolve(null),
+    ]);
+    if (totalValueChanged && (hasDraw || hasAuction || hasPaidInstallment)) {
+      throw new AppError(
+        'Cannot change total pool value after installments, auctions, or lucky draws have been recorded',
+        409,
+        ERROR_CODES.CONFLICT
+      );
+    }
+    if (modeChanged && (hasDraw || hasAuction)) {
+      throw new AppError(
+        'Cannot change scheme mode after an auction or lucky draw has been recorded',
+        409,
+        ERROR_CODES.CONFLICT
+      );
+    }
+  }
+
+  let newTotalCycles =
+    payload.totalCycles !== undefined ? Number(payload.totalCycles) : scheme.totalCycles;
+  if (
+    payload.totalCycles === undefined &&
+    payload.memberCapacity !== undefined &&
+    scheme.totalCycles === oldMemberCapacity
+  ) {
+    newTotalCycles = Math.max(scheme.currentCycle, newMemberCapacity);
+  }
+  if (newTotalCycles < scheme.currentCycle) {
+    throw new AppError(
+      `Total cycles (${newTotalCycles}) cannot be less than current cycle (${scheme.currentCycle})`,
+      400,
+      ERROR_CODES.VALIDATION_ERROR
+    );
+  }
+
+  let newInstallmentAmount = Number(decimalToString(scheme.installmentAmount) || 0);
+  if (payload.installmentAmount !== undefined) {
+    newInstallmentAmount = Number(payload.installmentAmount);
+  } else if (payload.totalValue !== undefined || payload.memberCapacity !== undefined) {
+    newInstallmentAmount = newTotalValue / newMemberCapacity;
+  }
+
+  if (payload.title !== undefined) scheme.title = payload.title;
+  if (payload.description !== undefined) scheme.description = payload.description;
+  scheme.mode = mode;
+  scheme.jurisdiction = jurisdiction;
+  scheme.totalValue = toDecimal128(newTotalValue);
+  scheme.memberCapacity = newMemberCapacity;
+  scheme.totalCycles = newTotalCycles;
+  scheme.installmentAmount = toDecimal128(newInstallmentAmount);
+  scheme.commissionPercent = toDecimal128(commissionPercent);
+  if (payload.serviceCharge !== undefined) {
+    scheme.serviceCharge = toDecimal128(Number(payload.serviceCharge));
+  }
+  if (payload.paymentDueDayOfMonth !== undefined) {
+    scheme.paymentDueDayOfMonth = Number(payload.paymentDueDayOfMonth);
+  }
+  if (payload.status !== undefined) {
+    scheme.status = payload.status;
+  }
+
+  if (payload.rules) {
+    const rules = scheme.rules || {};
+    if (payload.rules.allowDuplicateWinners !== undefined) {
+      rules.allowDuplicateWinners = payload.rules.allowDuplicateWinners;
+    }
+    if (payload.rules.minPaidInstallmentsForEligibility !== undefined) {
+      rules.minPaidInstallmentsForEligibility = payload.rules.minPaidInstallmentsForEligibility;
+    }
+    if (payload.rules.requireZeroArrears !== undefined) {
+      rules.requireZeroArrears = payload.rules.requireZeroArrears;
+    }
+    if (payload.rules.graceCycles !== undefined) {
+      rules.graceCycles = payload.rules.graceCycles;
+    }
+    if (payload.rules.prizeCalculationFormula !== undefined) {
+      rules.prizeCalculationFormula = payload.rules.prizeCalculationFormula;
+    }
+    if (payload.rules.minAuctionDiscountPercent !== undefined) {
+      rules.minAuctionDiscountPercent = toDecimal128(payload.rules.minAuctionDiscountPercent);
+    }
+    if (payload.rules.maxAuctionDiscountPercent !== undefined) {
+      rules.maxAuctionDiscountPercent = toDecimal128(payload.rules.maxAuctionDiscountPercent);
+    }
+    if (payload.rules.auctionTieBreakMode !== undefined) {
+      rules.auctionTieBreakMode = payload.rules.auctionTieBreakMode;
+    }
+    if (payload.rules.agreementTextSnapshot !== undefined) {
+      rules.agreementTextSnapshot = payload.rules.agreementTextSnapshot;
+    }
+    scheme.rules = rules;
+  }
+
+  scheme.liveOperationsEnabled =
+    scheme.complianceStatus === COMPLIANCE_STATUS.APPROVED &&
+    scheme.status === SCHEME_STATUS.ACTIVE;
+
+  await scheme.save();
   return scheme;
 }
 

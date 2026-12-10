@@ -18,31 +18,31 @@ export async function seedReferenceData() {
   const jurisdictions = [
     {
       jurisdictionCode: 'IN-KL',
-      name: 'Kerala (Chit / Kuri Regulated)',
+      name: 'Kerala (Chit / Kuri)',
       permittedModes: [SCHEME_MODES.AUCTION, SCHEME_MODES.DRAW, SCHEME_MODES.HYBRID],
-      requiresGovernmentPermit: true,
-      requiresSecurityDeposit: true,
+      requiresGovernmentPermit: false,
+      requiresSecurityDeposit: false,
       maxCommissionPercent: toDecimal128('5.00'),
       regulatoryNotes:
-        'Draw and auction operations require valid permit, registered agreement, and security deposit verification.',
+        'Auction, Lucky Draw, and Hybrid schemes enabled without government permit or KYC gates.',
     },
     {
       jurisdictionCode: 'IN-TN',
-      name: 'Tamil Nadu (Auction Chit Regulated)',
+      name: 'Tamil Nadu (Auction Chit)',
       permittedModes: [SCHEME_MODES.AUCTION],
-      requiresGovernmentPermit: true,
-      requiresSecurityDeposit: true,
+      requiresGovernmentPermit: false,
+      requiresSecurityDeposit: false,
       maxCommissionPercent: toDecimal128('5.00'),
-      regulatoryNotes: 'Auction-only chit operations permitted under regional compliance rules.',
+      regulatoryNotes: 'Auction chit operations enabled with configurable scheme agreements.',
     },
     {
       jurisdictionCode: 'IN-KA',
-      name: 'Karnataka (Chit Regulated)',
+      name: 'Karnataka (Chit / Hybrid)',
       permittedModes: [SCHEME_MODES.AUCTION, SCHEME_MODES.HYBRID],
-      requiresGovernmentPermit: true,
-      requiresSecurityDeposit: true,
+      requiresGovernmentPermit: false,
+      requiresSecurityDeposit: false,
       maxCommissionPercent: toDecimal128('5.00'),
-      regulatoryNotes: 'Hybrid draw fallback permitted only with explicit regulatory endorsement.',
+      regulatoryNotes: 'Auction and Hybrid operations enabled without government permit gates.',
     },
   ];
 

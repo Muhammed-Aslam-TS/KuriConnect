@@ -106,8 +106,8 @@ export function LoginPage() {
         >
           <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
           <span>
-            Restricted governance access for host KYC approval, legal compliance gates, and
-            Lucky Draw audit verification.
+            Platform administration for Chitty Hosts, schemes, Premium Plans, Razorpay
+            transactions, and Lucky Draw audit verification.
           </span>
         </div>
 
@@ -184,7 +184,7 @@ export function LoginPage() {
             disabled={submitting}
             className="kc-btn-primary w-full py-2.5 text-sm mt-2"
           >
-            {submitting ? 'Signing in...' : 'Sign In to Governance Console'}
+            {submitting ? 'Signing in...' : 'Sign In to Admin Console'}
           </button>
         </form>
       </div>

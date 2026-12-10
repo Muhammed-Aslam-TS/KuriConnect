@@ -30,7 +30,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _nameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _businessCtrl = TextEditingController();
-  final _licenseCtrl = TextEditingController();
   String _jurisdiction = 'IN-KL';
 
   @override
@@ -41,7 +40,6 @@ class _LoginScreenState extends State<LoginScreen> {
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
     _businessCtrl.dispose();
-    _licenseCtrl.dispose();
     super.dispose();
   }
 
@@ -78,7 +76,6 @@ class _LoginScreenState extends State<LoginScreen> {
           password: _passwordCtrl.text,
           businessName: _businessCtrl.text,
           jurisdiction: _jurisdiction,
-          licenseNumber: _licenseCtrl.text,
         );
         if (mounted) {
           _formKey.currentState?.reset();
@@ -365,16 +362,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                   onChanged: (v) {
                                     if (v != null) setState(() => _jurisdiction = v);
                                   },
-                                ),
-                                const SizedBox(height: 10),
-                                TextFormField(
-                                  controller: _licenseCtrl,
-                                  textInputAction: TextInputAction.next,
-                                  validator: AuthFormValidators.validateLicenseNumber,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Chit License # (Optional)',
-                                    prefixIcon: Icon(Icons.badge_outlined),
-                                  ),
                                 ),
                                 const SizedBox(height: 10),
                               ],

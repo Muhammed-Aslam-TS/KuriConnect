@@ -144,6 +144,11 @@ export const adminApi = {
     const qs = new URLSearchParams(params).toString();
     return apiRequest(`/auth/admin/hosts${qs ? `?${qs}` : ''}`);
   },
+  updateHost: (hostId, body) =>
+    apiRequest(`/admin/hosts/${hostId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
   listSchemes: (params = {}) => {
     const qs = new URLSearchParams(params).toString();
     return apiRequest(`/admin/schemes${qs ? `?${qs}` : ''}`);
@@ -151,7 +156,27 @@ export const adminApi = {
   listComplianceChecks: (schemeId) =>
     apiRequest(`/admin/compliance-checks${schemeId ? `?schemeId=${schemeId}` : ''}`),
   listJurisdictions: () => apiRequest('/admin/jurisdictions'),
+  createJurisdiction: (body) =>
+    apiRequest('/admin/jurisdictions', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateJurisdiction: (code, body) =>
+    apiRequest(`/admin/jurisdictions/${encodeURIComponent(code)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
   listTemplates: () => apiRequest('/admin/templates'),
+  createTemplate: (body) =>
+    apiRequest('/admin/templates', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateTemplate: (templateId, body) =>
+    apiRequest(`/admin/templates/${templateId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
   listDrawSessions: (params = {}) => {
     const qs = new URLSearchParams(params).toString();
     return apiRequest(`/admin/draws${qs ? `?${qs}` : ''}`);
@@ -176,6 +201,11 @@ export const adminApi = {
       method: 'DELETE',
     }),
   listPayments: () => apiRequest('/admin/payments'),
+  updatePayment: (paymentId, body) =>
+    apiRequest(`/admin/payments/${paymentId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
   listAuditLogs: (params = {}) => {
     const qs = new URLSearchParams(params).toString();
     return apiRequest(`/admin/audit-logs${qs ? `?${qs}` : ''}`);

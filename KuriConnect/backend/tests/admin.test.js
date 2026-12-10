@@ -124,18 +124,118 @@ describe('Phase 3 Backend: Super Admin Read-Only Views & Premium Plans Managemen
     assert.equal(jRes.status, 200);
     assert.equal(jRes.body.data.jurisdictions.length, 3);
 
-    // Approval/mutation endpoints on schemes and templates are disabled
+    // Approval endpoints on schemes remain disabled
     const complianceActionRes = await request(app)
       .post(`/api/v1/admin/schemes/${scheme._id}/compliance-review`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ decision: 'APPROVED' });
     assert.equal(complianceActionRes.status, 404);
+  });
 
-    const templateCreateRes = await request(app)
+  it('allows Super Admin to edit Jurisdictions, Templates, Hosts, and Razorpay Transactions', async () => {
+    // 1. Jurisdiction upsert & edit
+    const createJurRes = await request(app)
+      .post('/api/v1/admin/jurisdictions')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        jurisdictionCode: 'IN-MH',
+        name: 'Maharashtra (Chit Regulated)',
+        permittedModes: ['AUCTION', 'HYBRID'],
+        maxCommissionPercent: 5,
+        requiresGovernmentPermit: true,
+        requiresSecurityDeposit: true,
+      });
+    assert.equal(createJurRes.status, 200);
+    assert.equal(createJurRes.body.data.jurisdiction.jurisdictionCode, 'IN-MH');
+
+    const editJurRes = await request(app)
+      .patch('/api/v1/admin/jurisdictions/IN-MH')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Maharashtra (All Modes)',
+        permittedModes: ['AUCTION', 'DRAW', 'HYBRID'],
+        maxCommissionPercent: 6,
+      });
+    assert.equal(editJurRes.status, 200);
+    assert.deepEqual(editJurRes.body.data.jurisdiction.permittedModes, [
+      'AUCTION',
+      'DRAW',
+      'HYBRID',
+    ]);
+
+    // 2. Scheme Template create & edit
+    const createTplRes = await request(app)
       .post('/api/v1/admin/templates')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ templateCode: 'TPL-1' });
-    assert.equal(templateCreateRes.status, 404);
+      .send({
+        templateCode: 'KURI-CUSTOM-EDIT-V1',
+        name: 'Custom Configurable Template',
+        supportedModes: ['DRAW'],
+        agreementSummary: 'Configurable template agreement text.',
+      });
+    assert.equal(createTplRes.status, 201);
+    const tplId = createTplRes.body.data.template._id;
+
+    const editTplRes = await request(app)
+      .patch(`/api/v1/admin/templates/${tplId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Updated Template Name',
+        supportedModes: ['DRAW', 'HYBRID'],
+        defaultRules: { allowDuplicateWinners: true },
+      });
+    assert.equal(editTplRes.status, 200);
+    assert.equal(editTplRes.body.data.template.name, 'Updated Template Name');
+    assert.equal(editTplRes.body.data.template.defaultRules.allowDuplicateWinners, true);
+
+    // 3. Chitty Host directory edit (profile, KYC, plan assignment)
+    const editHostRes = await request(app)
+      .patch(`/api/v1/admin/hosts/${hostUser._id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        fullName: 'Updated Governance Host',
+        businessName: 'Verdant FinTech Chits',
+        jurisdiction: 'IN-MH',
+        licenseNumber: 'MH-REG-9988',
+        kycStatus: 'VERIFIED',
+        planCode: 'GROWTH_PRO',
+      });
+    assert.equal(editHostRes.status, 200);
+    assert.equal(editHostRes.body.data.host.fullName, 'Updated Governance Host');
+    assert.equal(editHostRes.body.data.host.hostProfile.licenseNumber, 'MH-REG-9988');
+    assert.equal(editHostRes.body.data.host.subscription.planCode, 'GROWTH_PRO');
+
+    // 4. Razorpay Transaction reconciliation edit
+    const { PaymentTransaction } = await import('../src/models/index.js');
+    const tx = await PaymentTransaction.create({
+      hostId: hostUser._id,
+      purpose: 'PLAN_SUBSCRIPTION',
+      status: 'CREATED',
+      amount: toDecimal128('999.00'),
+      amountPaise: 99900,
+      currency: 'INR',
+      receipt: 'rcpt_admin_edit_1',
+      razorpayOrderId: 'order_admin_edit_1',
+      planId: (await (await import('../src/models/index.js')).PremiumPlan.findOne({
+        planCode: 'GROWTH_PRO',
+      }))._id,
+    });
+
+    const editTxRes = await request(app)
+      .patch(`/api/v1/admin/payments/${tx._id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        status: 'PAID',
+        razorpayPaymentId: 'pay_admin_manual_1',
+        adminNote: 'Verified manually from Razorpay dashboard',
+      });
+    assert.equal(editTxRes.status, 200);
+    assert.equal(editTxRes.body.data.payment.status, 'PAID');
+    assert.equal(editTxRes.body.data.payment.razorpayPaymentId, 'pay_admin_manual_1');
+    assert.equal(
+      editTxRes.body.data.payment.metadata.adminNote,
+      'Verified manually from Razorpay dashboard'
+    );
   });
 
   it('allows Super Admin full CRUD management of Premium Plans', async () => {

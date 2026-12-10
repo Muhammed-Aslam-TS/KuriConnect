@@ -23,8 +23,8 @@ import { useTheme } from '../context/ThemeContext.jsx';
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/plans', label: 'Premium Plans', icon: Crown },
-  { to: '/payments', label: 'Payments (View)', icon: CreditCard },
-  { to: '/hosts', label: 'Chitty Hosts (View)', icon: Building2 },
+  { to: '/payments', label: 'Payments', icon: CreditCard },
+  { to: '/hosts', label: 'Chitty Hosts', icon: Building2 },
   { to: '/schemes', label: 'Schemes (View)', icon: FileCheck2 },
   { to: '/draws', label: 'Lucky Draws (View)', icon: Sparkles },
   { to: '/rules', label: 'Rules & Templates', icon: Scale },
@@ -89,7 +89,7 @@ export function Layout() {
         <div className="px-3 py-2.5 rounded-xl bg-white/10 border border-white/15">
           <div className="flex items-center gap-2 text-xs text-[#DCFCE7] font-semibold">
             <ShieldCheck className="w-4 h-4" />
-            <span>Read-Only Audit + Plans</span>
+            <span>Admin Console &amp; Audit</span>
           </div>
           <p className="text-xs text-white/75 mt-1 truncate">{user?.email}</p>
         </div>
@@ -143,7 +143,7 @@ export function Layout() {
             </button>
             <div>
               <h1 className="font-display font-bold text-base sm:text-lg">
-                KuriConnect Governance Console
+                KuriConnect Admin Console
               </h1>
               <p className="text-xs" style={{ color: 'var(--kc-secondary-text)' }}>
                 Green &amp; White Fintech Compliance &amp; Audit Platform

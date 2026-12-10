@@ -33,6 +33,20 @@ export async function listAdminPayments(_req, res) {
   res.status(200).json({ success: true, data: { payments } });
 }
 
+export async function updateAdminPayment(req, res) {
+  const payment = await razorpayService.updatePaymentAdmin(
+    req.params.paymentId,
+    req.body,
+    req.user,
+    req
+  );
+  res.status(200).json({
+    success: true,
+    message: 'Payment transaction updated',
+    data: { payment },
+  });
+}
+
 export async function razorpayWebhook(req, res) {
   const rawBody = req.rawBody || Buffer.from(JSON.stringify(req.body || {}), 'utf8');
   const signature = req.headers['x-razorpay-signature'] || '';
