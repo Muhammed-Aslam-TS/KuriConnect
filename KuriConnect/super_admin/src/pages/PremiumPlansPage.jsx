@@ -456,6 +456,28 @@ export function PremiumPlansPage() {
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
+                    checked={form.luckyDrawEnabled}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, luckyDrawEnabled: e.target.checked }))
+                    }
+                    className="accent-[#166534] w-4 h-4"
+                  />
+                  <span>Lucky Draw Enabled</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.pdfReportsEnabled}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, pdfReportsEnabled: e.target.checked }))
+                    }
+                    className="accent-[#166534] w-4 h-4"
+                  />
+                  <span>PDF Certificates Enabled</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
                     checked={form.isPopular}
                     onChange={(e) => setForm((f) => ({ ...f, isPopular: e.target.checked }))}
                     className="accent-[#166534] w-4 h-4"

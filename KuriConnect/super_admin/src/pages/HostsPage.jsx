@@ -90,19 +90,20 @@ export function HostsPage() {
                 <th className="py-3 pr-4">Host &amp; Business</th>
                 <th className="py-3 px-4">Phone</th>
                 <th className="py-3 px-4">Jurisdiction / License</th>
+                <th className="py-3 px-4">Premium Plan</th>
                 <th className="py-3 pl-4">Account Status</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={4} className="py-8 text-center text-xs" style={{ color: 'var(--kc-secondary-text)' }}>
+                  <td colSpan={5} className="py-8 text-center text-xs" style={{ color: 'var(--kc-secondary-text)' }}>
                     Loading Chitty Hosts...
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-8 text-center text-xs" style={{ color: 'var(--kc-secondary-text)' }}>
+                  <td colSpan={5} className="py-8 text-center text-xs" style={{ color: 'var(--kc-secondary-text)' }}>
                     No Chitty Host accounts match your filter.
                   </td>
                 </tr>
@@ -124,6 +125,12 @@ export function HostsPage() {
                       <div>{host.hostProfile?.jurisdiction || '—'}</div>
                       <div style={{ color: 'var(--kc-secondary-text)' }}>
                         {host.hostProfile?.licenseNumber || 'No license #'}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 text-xs">
+                      <div className="font-semibold">{host.subscription?.planName || 'Starter'}</div>
+                      <div className="font-mono-num text-[11px]" style={{ color: 'var(--kc-secondary-text)' }}>
+                        {host.subscription?.planCode || 'AUTO'}
                       </div>
                     </td>
                     <td className="py-3.5 pl-4">

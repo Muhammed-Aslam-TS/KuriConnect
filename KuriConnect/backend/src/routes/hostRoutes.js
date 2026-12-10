@@ -23,6 +23,20 @@ router.use(authenticateJWT, requireRole(ROLES.CHITTY_HOST), requireVerifiedHost)
 router.get('/overview', asyncHandler(hostController.getOverview));
 router.get('/reference-data', asyncHandler(hostController.getReferenceData));
 router.get('/plans', asyncHandler(hostController.listPlans));
+router.post(
+  '/plans/subscribe',
+  validateRequest({
+    body: z
+      .object({
+        planId: objectIdSchema.optional(),
+        planCode: z.string().trim().min(2).max(40).optional(),
+      })
+      .refine((b) => Boolean(b.planId || b.planCode), {
+        message: 'Either planId or planCode is required',
+      }),
+  }),
+  asyncHandler(hostController.subscribePlan)
+);
 
 router.get(
   '/schemes',

@@ -3,6 +3,7 @@ import { BRAND_THEME, ERROR_CODES, ROLES } from '../config/constants.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { DrawSession, Scheme } from '../models/index.js';
 import { decimalToString } from '../utils/decimal.js';
+import { assertPdfReportFeatureAllowed } from './planService.js';
 
 function escapeCsvCell(value) {
   let str = value === null || value === undefined ? '' : String(value);
@@ -45,6 +46,9 @@ async function loadAuthorizedDrawSession(actorUser, drawSessionId) {
  * Generates an official Green & White PDF Draw Certificate buffer for a DrawSession.
  */
 export async function generateDrawPdfReport(actorUser, drawSessionId) {
+  if (actorUser.role === ROLES.CHITTY_HOST) {
+    await assertPdfReportFeatureAllowed(actorUser._id);
+  }
   const session = await loadAuthorizedDrawSession(actorUser, drawSessionId);
   const scheme = session.schemeId;
   const host = session.hostId;

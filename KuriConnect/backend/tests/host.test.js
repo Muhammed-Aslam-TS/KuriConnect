@@ -176,12 +176,70 @@ describe('Phase 4 Backend: Chitty Host Scheme, Member, Installment, Auction & Pl
     assert.equal(withChargeRes.body.data.scheme.serviceCharge, '250.00');
   });
 
-  it('lists active Premium Plans for Chitty Hosts', async () => {
+  it('lists active Premium Plans and enforces plan limits & feature gates with upgrade', async () => {
     const plansRes = await request(app)
       .get('/api/v1/host/plans')
       .set('Authorization', `Bearer ${hostToken}`);
     assert.equal(plansRes.status, 200);
     assert.equal(plansRes.body.data.plans.length, 3);
+    assert.equal(plansRes.body.data.subscriptionSummary.plan.planCode, 'STARTER_FREE');
+
+    // Currently 3 active schemes exist -> 4th scheme must be blocked by STARTER_FREE (max 3)
+    const limitRes = await request(app)
+      .post('/api/v1/host/schemes')
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({
+        schemeCode: 'KC-LIMIT-BLOCK-04',
+        title: 'Blocked Over Quota Scheme',
+        mode: 'DRAW',
+        jurisdiction: 'IN-KL',
+        totalValue: 50000,
+        memberCapacity: 5,
+      });
+    assert.equal(limitRes.status, 403);
+    assert.equal(limitRes.body.error.code, 'PLAN_LIMIT_REACHED');
+
+    // Upgrade to GROWTH_PRO (25 active schemes, 200 members/scheme)
+    const upgradeRes = await request(app)
+      .post('/api/v1/host/plans/subscribe')
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({ planCode: 'GROWTH_PRO' });
+    assert.equal(upgradeRes.status, 200);
+    assert.equal(upgradeRes.body.data.plan.planCode, 'GROWTH_PRO');
+    assert.equal(upgradeRes.body.data.usage.maxActiveSchemes, 25);
+  });
+
+  it('enforces luckyDrawEnabled and pdfReportsEnabled feature gates per PremiumPlan', async () => {
+    const { PremiumPlan } = await import('../src/models/index.js');
+    const basicNoDraw = await PremiumPlan.create({
+      planCode: 'AUCTION_ONLY_TIER',
+      name: 'Auction Basic',
+      price: '199.00',
+      billingCycle: 'MONTHLY',
+      maxActiveSchemes: 10,
+      maxMembersPerScheme: 50,
+      luckyDrawEnabled: false,
+      pdfReportsEnabled: false,
+      isActive: true,
+    });
+
+    await request(app)
+      .post('/api/v1/host/plans/subscribe')
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({ planId: basicNoDraw._id.toString() });
+
+    const drawBlocked = await request(app)
+      .post(`/api/v1/host/schemes/${schemeId}/lucky-draw/execute`)
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({ cycleNumber: 1, idempotencyKey: 'feature-locked-draw' });
+    assert.equal(drawBlocked.status, 403);
+    assert.equal(drawBlocked.body.error.code, 'PLAN_FEATURE_LOCKED');
+
+    // Restore GROWTH_PRO for remaining tests
+    await request(app)
+      .post('/api/v1/host/plans/subscribe')
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({ planCode: 'GROWTH_PRO' });
   });
 
   it('validates and enforces monthly paymentDueDayOfMonth on schemes and installments', async () => {

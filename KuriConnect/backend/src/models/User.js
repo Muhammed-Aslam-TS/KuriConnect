@@ -23,6 +23,23 @@ const hostProfileSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const hostSubscriptionSchema = new mongoose.Schema(
+  {
+    planId: { type: mongoose.Schema.Types.ObjectId, ref: 'PremiumPlan' },
+    planCode: { type: String, trim: true, uppercase: true },
+    planName: { type: String, trim: true },
+    billingCycle: { type: String, trim: true, uppercase: true },
+    status: {
+      type: String,
+      enum: ['ACTIVE', 'EXPIRED'],
+      default: 'ACTIVE',
+    },
+    subscribedAt: { type: Date },
+    expiresAt: { type: Date, default: null },
+  },
+  { _id: false }
+);
+
 const userSchema = new mongoose.Schema(
   {
     email: {
@@ -60,6 +77,10 @@ const userSchema = new mongoose.Schema(
     },
     hostProfile: {
       type: hostProfileSchema,
+      default: undefined,
+    },
+    subscription: {
+      type: hostSubscriptionSchema,
       default: undefined,
     },
     themePreference: {

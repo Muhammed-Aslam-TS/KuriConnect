@@ -5,6 +5,7 @@ import 'package:http/testing.dart';
 import 'package:kuriconnect_host/config/app_theme.dart';
 import 'package:kuriconnect_host/main.dart';
 import 'package:kuriconnect_host/providers/host_provider.dart';
+import 'package:kuriconnect_host/screens/premium_plans_screen.dart';
 import 'package:kuriconnect_host/screens/schemes_screen.dart';
 import 'package:kuriconnect_host/services/api_client.dart';
 import 'package:kuriconnect_host/utils/validators.dart';
@@ -45,8 +46,7 @@ void main() {
     await tester.pumpWidget(const KuriConnectHostApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('KuriConnect'), findsOneWidget);
-    expect(find.text('CHITTY HOST PORTAL'), findsOneWidget);
+    expect(find.text('Sign In as Chitty Host'), findsOneWidget);
 
     // Verify Green primary color token
     final lightTheme = KuriTheme.light();
@@ -234,5 +234,135 @@ void main() {
     expect(capturedPayload!['commissionPercent'], 0.0);
     expect(capturedPayload!['serviceCharge'], 0.0);
     expect(capturedPayload!['paymentDueDayOfMonth'], 15);
+  });
+
+  testWidgets('PremiumPlansScreen renders active quota and subscribes to upgraded plan',
+      (tester) async {
+    String activeCode = 'STARTER_FREE';
+    final mockHttp = MockClient((req) async {
+      if (req.url.path.endsWith('/host/overview')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'kpis': {},
+              'cycleTrend': [],
+              'subscriptionSummary': {
+                'hasPlan': true,
+                'plan': {
+                  '_id': activeCode == 'STARTER_FREE' ? 'p1' : 'p2',
+                  'planCode': activeCode,
+                  'name': activeCode == 'STARTER_FREE' ? 'Starter Free' : 'Growth Pro',
+                  'price': activeCode == 'STARTER_FREE' ? '0.00' : '999.00',
+                  'billingCycle': 'MONTHLY',
+                  'maxActiveSchemes': activeCode == 'STARTER_FREE' ? 3 : 25,
+                  'maxMembersPerScheme': activeCode == 'STARTER_FREE' ? 25 : 200,
+                },
+                'usage': {
+                  'activeSchemesCount': 2,
+                  'maxActiveSchemes': activeCode == 'STARTER_FREE' ? 3 : 25,
+                  'maxMembersPerScheme': activeCode == 'STARTER_FREE' ? 25 : 200,
+                  'luckyDrawEnabled': true,
+                  'pdfReportsEnabled': true,
+                },
+              },
+            },
+          }),
+          200,
+        );
+      }
+      if (req.url.path.endsWith('/host/schemes')) {
+        return http.Response(jsonEncode({'success': true, 'data': {'schemes': []}}), 200);
+      }
+      if (req.url.path.endsWith('/host/reference-data')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'jurisdictions': [],
+              'plans': [
+                {
+                  '_id': 'p1',
+                  'planCode': 'STARTER_FREE',
+                  'name': 'Starter Free',
+                  'price': '0.00',
+                  'billingCycle': 'MONTHLY',
+                  'maxActiveSchemes': 3,
+                  'maxMembersPerScheme': 25,
+                  'isPopular': false,
+                },
+                {
+                  '_id': 'p2',
+                  'planCode': 'GROWTH_PRO',
+                  'name': 'Growth Pro',
+                  'price': '999.00',
+                  'billingCycle': 'MONTHLY',
+                  'maxActiveSchemes': 25,
+                  'maxMembersPerScheme': 200,
+                  'isPopular': true,
+                },
+              ],
+            },
+          }),
+          200,
+        );
+      }
+      if (req.url.path.endsWith('/host/plans/subscribe')) {
+        activeCode = 'GROWTH_PRO';
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'hasPlan': true,
+              'plan': {
+                '_id': 'p2',
+                'planCode': 'GROWTH_PRO',
+                'name': 'Growth Pro',
+                'price': '999.00',
+                'billingCycle': 'MONTHLY',
+                'maxActiveSchemes': 25,
+                'maxMembersPerScheme': 200,
+              },
+              'usage': {
+                'activeSchemesCount': 2,
+                'maxActiveSchemes': 25,
+                'maxMembersPerScheme': 200,
+                'luckyDrawEnabled': true,
+                'pdfReportsEnabled': true,
+              },
+            },
+          }),
+          200,
+        );
+      }
+      return http.Response('{}', 404);
+    });
+
+    final hostProvider = HostProvider(apiClient: ApiClient(httpClient: mockHttp));
+    await hostProvider.loadDashboardAndSchemes();
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: hostProvider,
+        child: MaterialApp(
+          theme: KuriTheme.light(),
+          home: const PremiumPlansScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Active Schemes Used: 2 / 3'), findsOneWidget);
+    expect(find.text('Switch to Growth Pro'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Switch to Growth Pro'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Switch to Growth Pro'));
+    await tester.pumpAndSettle();
+
+    expect(hostProvider.subscriptionSummary?.plan?.planCode, 'GROWTH_PRO');
+    await tester.drag(find.byType(ListView), const Offset(0, 500));
+    await tester.pumpAndSettle();
+    expect(find.text('Active Schemes Used: 2 / 25'), findsOneWidget);
   });
 }

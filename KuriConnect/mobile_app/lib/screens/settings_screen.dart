@@ -5,6 +5,7 @@ import '../providers/auth_provider.dart';
 import '../providers/host_provider.dart';
 import '../providers/theme_provider.dart';
 import '../widgets/status_badge.dart';
+import 'premium_plans_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -83,11 +84,23 @@ class SettingsScreen extends StatelessWidget {
         const SizedBox(height: 16),
 
         // Available Premium Plans (managed by Super Admin)
-        Text(
-          'KuriConnect Premium Plans',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'KuriConnect Premium Plans',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+            ),
+            TextButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const PremiumPlansScreen()),
               ),
+              icon: const Icon(Icons.workspace_premium_outlined, size: 18),
+              label: const Text('Manage Plan'),
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         if (host.plans.isEmpty)

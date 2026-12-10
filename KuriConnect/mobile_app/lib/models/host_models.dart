@@ -283,6 +283,8 @@ class PremiumPlanModel {
   final String billingCycle;
   final int maxActiveSchemes;
   final int maxMembersPerScheme;
+  final bool luckyDrawEnabled;
+  final bool pdfReportsEnabled;
   final List<String> features;
   final bool isPopular;
 
@@ -296,6 +298,8 @@ class PremiumPlanModel {
     required this.billingCycle,
     required this.maxActiveSchemes,
     required this.maxMembersPerScheme,
+    this.luckyDrawEnabled = true,
+    this.pdfReportsEnabled = true,
     required this.features,
     required this.isPopular,
   });
@@ -311,10 +315,55 @@ class PremiumPlanModel {
       billingCycle: (json['billingCycle'] ?? 'MONTHLY').toString(),
       maxActiveSchemes: (json['maxActiveSchemes'] as num?)?.toInt() ?? 5,
       maxMembersPerScheme: (json['maxMembersPerScheme'] as num?)?.toInt() ?? 50,
+      luckyDrawEnabled: json['luckyDrawEnabled'] != false,
+      pdfReportsEnabled: json['pdfReportsEnabled'] != false,
       features: ((json['features'] as List<dynamic>?) ?? [])
           .map((e) => e.toString())
           .toList(),
       isPopular: json['isPopular'] == true,
+    );
+  }
+}
+
+class HostSubscriptionSummary {
+  final bool hasPlan;
+  final PremiumPlanModel? plan;
+  final int activeSchemesCount;
+  final int maxActiveSchemes;
+  final int maxMembersPerScheme;
+  final bool luckyDrawEnabled;
+  final bool pdfReportsEnabled;
+  final DateTime? expiresAt;
+
+  HostSubscriptionSummary({
+    required this.hasPlan,
+    this.plan,
+    required this.activeSchemesCount,
+    required this.maxActiveSchemes,
+    required this.maxMembersPerScheme,
+    required this.luckyDrawEnabled,
+    required this.pdfReportsEnabled,
+    this.expiresAt,
+  });
+
+  bool get isSchemeLimitReached =>
+      maxActiveSchemes != -1 && activeSchemesCount >= maxActiveSchemes;
+
+  factory HostSubscriptionSummary.fromJson(Map<String, dynamic> json) {
+    final usage = (json['usage'] as Map<String, dynamic>?) ?? {};
+    final planJson = json['plan'] as Map<String, dynamic>?;
+    final subJson = json['subscription'] as Map<String, dynamic>?;
+    return HostSubscriptionSummary(
+      hasPlan: json['hasPlan'] == true,
+      plan: planJson != null ? PremiumPlanModel.fromJson(planJson) : null,
+      activeSchemesCount: (usage['activeSchemesCount'] as num?)?.toInt() ?? 0,
+      maxActiveSchemes: (usage['maxActiveSchemes'] as num?)?.toInt() ?? -1,
+      maxMembersPerScheme: (usage['maxMembersPerScheme'] as num?)?.toInt() ?? -1,
+      luckyDrawEnabled: usage['luckyDrawEnabled'] != false,
+      pdfReportsEnabled: usage['pdfReportsEnabled'] != false,
+      expiresAt: subJson?['expiresAt'] != null
+          ? DateTime.tryParse(subJson!['expiresAt'].toString())
+          : null,
     );
   }
 }

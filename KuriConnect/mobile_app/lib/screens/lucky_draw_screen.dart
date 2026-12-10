@@ -9,6 +9,7 @@ import '../providers/lucky_draw_provider.dart';
 import '../widgets/lucky_draw_wheel.dart';
 import '../widgets/status_badge.dart';
 import 'draw_history_screen.dart';
+import 'premium_plans_screen.dart';
 import 'winner_announcement_screen.dart';
 
 class LuckyDrawScreen extends StatefulWidget {
@@ -194,6 +195,49 @@ class _LuckyDrawScreenState extends State<LuckyDrawScreen>
     final host = context.watch<HostProvider>();
     final luckyDraw = context.watch<LuckyDrawProvider>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    if (host.subscriptionSummary != null &&
+        !host.subscriptionSummary!.luckyDrawEnabled) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.workspace_premium_outlined,
+                    size: 48,
+                    color: KuriColors.primaryGreen,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Lucky Draw Requires Plan Upgrade',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Your current ${host.subscriptionSummary?.plan?.name ?? ''} plan does not include Lucky Draw spins.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  ElevatedButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const PremiumPlansScreen()),
+                    ),
+                    child: const Text('View & Upgrade Plans'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     final drawSchemes = _drawEnabledSchemes(host.schemes);
 
     if (drawSchemes.isEmpty) {

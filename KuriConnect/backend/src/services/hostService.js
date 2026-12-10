@@ -20,6 +20,11 @@ import {
   SchemeTemplate,
 } from '../models/index.js';
 import { decimalToString, toDecimal128 } from '../utils/decimal.js';
+import {
+  assertCanCreateScheme,
+  assertCanEnrollMember,
+  getHostSubscriptionSummary,
+} from './planService.js';
 
 function computeMonthlyDueDate(scheme, cycleNumber) {
   const base = scheme.startDate ? new Date(scheme.startDate) : new Date(scheme.createdAt || Date.now());
@@ -73,7 +78,7 @@ export async function getHostOverview(hostId) {
   const schemes = await Scheme.find({ hostId }).sort({ createdAt: -1 });
   const schemeIds = schemes.map((s) => s._id);
 
-  const [totalMembers, paidInstallments, cycleAgg] = await Promise.all([
+  const [totalMembers, paidInstallments, cycleAgg, subscriptionSummary] = await Promise.all([
     Member.countDocuments({ hostId, status: MEMBER_STATUS.ACTIVE }),
     Installment.find({ schemeId: { $in: schemeIds }, paymentStatus: PAYMENT_STATUS.PAID }).lean(),
     Installment.aggregate([
@@ -88,6 +93,7 @@ export async function getHostOverview(hostId) {
       { $sort: { _id: 1 } },
       { $limit: 7 },
     ]),
+    getHostSubscriptionSummary(hostId),
   ]);
 
   let totalPortfolioValue = 0;
@@ -121,22 +127,28 @@ export async function getHostOverview(hostId) {
       totalPortfolioValue: totalPortfolioValue.toFixed(2),
       totalCollected: totalCollected.toFixed(2),
     },
+    subscriptionSummary,
     cycleTrend,
     recentSchemes: schemes.slice(0, 5),
   };
 }
 
-export async function getHostReferenceData() {
-  const [jurisdictions, templates, plans] = await Promise.all([
+export async function getHostReferenceData(hostId = null) {
+  const [jurisdictions, templates, plans, subscriptionSummary] = await Promise.all([
     JurisdictionRule.find({ isActive: true }).sort({ jurisdictionCode: 1 }),
     SchemeTemplate.find({ isActive: true }).sort({ name: 1 }),
     PremiumPlan.find({ isActive: true }).sort({ price: 1 }),
+    hostId ? getHostSubscriptionSummary(hostId) : Promise.resolve(null),
   ]);
-  return { jurisdictions, templates, plans };
+  return { jurisdictions, templates, plans, subscriptionSummary };
 }
 
-export async function listActivePremiumPlans() {
-  return PremiumPlan.find({ isActive: true }).sort({ price: 1 });
+export async function listActivePremiumPlans(hostId = null) {
+  const [plans, subscriptionSummary] = await Promise.all([
+    PremiumPlan.find({ isActive: true }).sort({ price: 1 }),
+    hostId ? getHostSubscriptionSummary(hostId) : Promise.resolve(null),
+  ]);
+  return { plans, subscriptionSummary };
 }
 
 export async function listHostSchemes(hostId, { status, mode } = {}) {
@@ -147,6 +159,7 @@ export async function listHostSchemes(hostId, { status, mode } = {}) {
 }
 
 export async function createHostScheme(hostId, payload) {
+  await assertCanCreateScheme(hostId, payload.memberCapacity);
   const jurisdiction = payload.jurisdiction.toUpperCase().trim();
   const rule = await JurisdictionRule.findOne({ jurisdictionCode: jurisdiction, isActive: true });
   if (!rule) {
@@ -273,6 +286,7 @@ export async function listSchemeMembers(hostId, schemeId) {
 export async function addSchemeMember(hostId, schemeId, payload) {
   const scheme = await getOwnedScheme(schemeId, hostId);
   const currentCount = await Member.countDocuments({ schemeId, status: MEMBER_STATUS.ACTIVE });
+  await assertCanEnrollMember(hostId, currentCount);
   if (currentCount >= scheme.memberCapacity) {
     throw new AppError(
       `Scheme capacity (${scheme.memberCapacity}) has been reached`,

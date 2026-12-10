@@ -14,6 +14,7 @@ class HostProvider extends ChangeNotifier {
   List<SchemeModel> _schemes = [];
   List<JurisdictionRuleModel> _jurisdictions = [];
   List<PremiumPlanModel> _plans = [];
+  HostSubscriptionSummary? _subscriptionSummary;
 
   bool get isLoading => _loading;
   String? get error => _error;
@@ -22,6 +23,7 @@ class HostProvider extends ChangeNotifier {
   List<SchemeModel> get schemes => _schemes;
   List<JurisdictionRuleModel> get jurisdictions => _jurisdictions;
   List<PremiumPlanModel> get plans => _plans;
+  HostSubscriptionSummary? get subscriptionSummary => _subscriptionSummary;
 
   Future<void> loadDashboardAndSchemes() async {
     _loading = true;
@@ -34,6 +36,10 @@ class HostProvider extends ChangeNotifier {
         apiClient.request('/host/reference-data'),
       ]);
       _kpis = (results[0]['data']['kpis'] as Map<String, dynamic>?) ?? {};
+      final subRaw = results[0]['data']['subscriptionSummary'] as Map<String, dynamic>?;
+      if (subRaw != null) {
+        _subscriptionSummary = HostSubscriptionSummary.fromJson(subRaw);
+      }
       final rawTrend = (results[0]['data']['cycleTrend'] as List<dynamic>?) ?? [];
       _cycleTrend = rawTrend
           .map((e) => CycleTrendPoint.fromJson(e as Map<String, dynamic>))
@@ -57,6 +63,19 @@ class HostProvider extends ChangeNotifier {
       _loading = false;
       notifyListeners();
     }
+  }
+
+  Future<void> subscribeToPlan(String planId) async {
+    final res = await apiClient.request(
+      '/host/plans/subscribe',
+      method: 'POST',
+      body: {'planId': planId},
+    );
+    final data = res['data'] as Map<String, dynamic>?;
+    if (data != null) {
+      _subscriptionSummary = HostSubscriptionSummary.fromJson(data);
+    }
+    await loadDashboardAndSchemes();
   }
 
   Future<void> createScheme(Map<String, dynamic> payload) async {

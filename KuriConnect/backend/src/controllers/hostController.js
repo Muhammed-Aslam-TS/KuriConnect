@@ -1,18 +1,28 @@
 import * as hostService from '../services/hostService.js';
+import * as planService from '../services/planService.js';
 
 export async function getOverview(req, res) {
   const overview = await hostService.getHostOverview(req.user._id);
   res.status(200).json({ success: true, data: overview });
 }
 
-export async function getReferenceData(_req, res) {
-  const data = await hostService.getHostReferenceData();
+export async function getReferenceData(req, res) {
+  const data = await hostService.getHostReferenceData(req.user._id);
   res.status(200).json({ success: true, data });
 }
 
-export async function listPlans(_req, res) {
-  const plans = await hostService.listActivePremiumPlans();
-  res.status(200).json({ success: true, data: { plans } });
+export async function listPlans(req, res) {
+  const data = await hostService.listActivePremiumPlans(req.user._id);
+  res.status(200).json({ success: true, data });
+}
+
+export async function subscribePlan(req, res) {
+  const result = await planService.subscribeHostToPlan(req.user._id, req.body, req);
+  res.status(200).json({
+    success: true,
+    message: `Subscribed to ${result.plan.name}`,
+    data: result,
+  });
 }
 
 export async function listSchemes(req, res) {

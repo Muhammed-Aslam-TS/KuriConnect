@@ -24,6 +24,7 @@ import {
 } from '../models/index.js';
 import { sha256Hex } from '../utils/crypto.js';
 import { decimalToString, toDecimal128 } from '../utils/decimal.js';
+import { assertLuckyDrawFeatureAllowed } from './planService.js';
 
 function computeVerificationHash({
   drawSessionId,
@@ -274,6 +275,7 @@ export async function executeServerSideDraw(
   { cycleNumber: rawCycle, idempotencyKey },
   req = null
 ) {
+  await assertLuckyDrawFeatureAllowed(hostUser._id);
   const scheme = await assertDrawComplianceAndOwnership(schemeId, hostUser, req);
   const cycleNumber = Number(rawCycle || scheme.currentCycle);
 

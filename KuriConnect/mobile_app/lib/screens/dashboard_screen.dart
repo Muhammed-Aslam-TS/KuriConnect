@@ -7,6 +7,7 @@ import '../providers/theme_provider.dart';
 import '../widgets/cycle_analytics_card.dart';
 import '../widgets/metric_card.dart';
 import '../widgets/status_badge.dart';
+import 'premium_plans_screen.dart';
 import 'scheme_detail_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -132,18 +133,24 @@ class DashboardScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: KuriColors.limeAccent,
-                        borderRadius: BorderRadius.circular(999),
+                    GestureDetector(
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const PremiumPlansScreen()),
                       ),
-                      child: Text(
-                        '${kpis['activeSchemes'] ?? 0} Live',
-                        style: const TextStyle(
-                          color: KuriColors.forestDeep,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: KuriColors.limeAccent,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          host.subscriptionSummary?.plan?.name ??
+                              '${kpis['activeSchemes'] ?? 0} Live',
+                          style: const TextStyle(
+                            color: KuriColors.forestDeep,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ),

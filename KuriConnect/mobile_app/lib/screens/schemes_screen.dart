@@ -5,6 +5,7 @@ import '../models/host_models.dart';
 import '../providers/host_provider.dart';
 import '../utils/validators.dart';
 import '../widgets/status_badge.dart';
+import 'premium_plans_screen.dart';
 import 'scheme_detail_screen.dart';
 
 class SchemesScreen extends StatelessWidget {
@@ -14,39 +15,84 @@ class SchemesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final host = context.watch<HostProvider>();
 
+    final summary = host.subscriptionSummary;
+    final limitReached = summary?.isSchemeLimitReached == true;
+
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: KuriColors.primaryGreen,
+        backgroundColor: limitReached ? KuriColors.warningAmber : KuriColors.primaryGreen,
         foregroundColor: Colors.white,
-        onPressed: () => _openCreateDialog(context),
-        icon: const Icon(Icons.add),
-        label: const Text('New Scheme'),
+        onPressed: limitReached
+            ? () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const PremiumPlansScreen()),
+                )
+            : () => _openCreateDialog(context),
+        icon: Icon(limitReached ? Icons.workspace_premium_outlined : Icons.add),
+        label: Text(limitReached ? 'Upgrade Plan' : 'New Scheme'),
       ),
       body: RefreshIndicator(
         onRefresh: host.loadDashboardAndSchemes,
-        child: host.schemes.isEmpty
-            ? ListView(
-                padding: const EdgeInsets.all(24),
-                children: const [
-                  Card(
-                    child: Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text(
-                        'No Chitty schemes found. Tap "New Scheme" to configure an Auction, Draw, or Hybrid scheme.',
-                        textAlign: TextAlign.center,
-                      ),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+          children: [
+            if (summary != null && summary.hasPlan)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Card(
+                  color: limitReached ? KuriColors.warningBg : KuriColors.lightGreen,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.workspace_premium_outlined,
+                          size: 18,
+                          color: limitReached
+                              ? KuriColors.warningAmber
+                              : KuriColors.primaryGreen,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            summary.maxActiveSchemes == -1
+                                ? '${summary.plan?.name ?? 'Plan'}: ${summary.activeSchemesCount} active schemes (Unlimited)'
+                                : '${summary.plan?.name ?? 'Plan'}: ${summary.activeSchemesCount}/${summary.maxActiveSchemes} active schemes · Max ${summary.maxMembersPerScheme} members',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: limitReached
+                                  ? KuriColors.warningAmber
+                                  : KuriColors.primaryGreen,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const PremiumPlansScreen()),
+                          ),
+                          child: const Text('Plans'),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                ),
+              ),
+            if (host.schemes.isEmpty)
+              const Card(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'No Chitty schemes found. Tap "New Scheme" to configure an Auction, Draw, or Hybrid scheme.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
               )
-            : ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-                itemCount: host.schemes.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 12),
-                itemBuilder: (context, index) {
-                  final scheme = host.schemes[index];
-                  return Card(
+            else
+              ...host.schemes.map(
+                (scheme) => Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Card(
                     child: InkWell(
                       borderRadius: BorderRadius.circular(16),
                       onTap: () => Navigator.of(context).push(
@@ -129,9 +175,11 @@ class SchemesScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                  );
-                },
+                  ),
+                ),
               ),
+          ],
+        ),
       ),
     );
   }

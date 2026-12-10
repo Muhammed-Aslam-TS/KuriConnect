@@ -9,9 +9,11 @@ import {
 import { getEnv } from '../config/env.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { RefreshToken } from '../models/RefreshToken.js';
+import { PremiumPlan } from '../models/PremiumPlan.js';
 import { User } from '../models/User.js';
 import { sha256Hex } from '../utils/crypto.js';
 import { recordAuthAudit } from './auditService.js';
+import { computePlanExpiry } from './planService.js';
 import {
   issueRefreshToken,
   revokeAllUserTokens,
@@ -37,6 +39,8 @@ export async function registerChittyHost(payload, req = null) {
   }
 
   const passwordHash = await bcrypt.hash(payload.password, env.BCRYPT_ROUNDS);
+  const starterPlan = await PremiumPlan.findOne({ isActive: true }).sort({ price: 1, createdAt: 1 });
+  const now = new Date();
 
   const host = await User.create({
     email: payload.email.toLowerCase(),
@@ -50,8 +54,21 @@ export async function registerChittyHost(payload, req = null) {
       licenseNumber: payload.licenseNumber || '',
       jurisdiction: payload.jurisdiction,
       kycStatus: KYC_STATUS.VERIFIED,
-      verifiedAt: new Date(),
+      verifiedAt: now,
     },
+    ...(starterPlan
+      ? {
+          subscription: {
+            planId: starterPlan._id,
+            planCode: starterPlan.planCode,
+            planName: starterPlan.name,
+            billingCycle: starterPlan.billingCycle,
+            status: 'ACTIVE',
+            subscribedAt: now,
+            expiresAt: computePlanExpiry(starterPlan.billingCycle, now),
+          },
+        }
+      : {}),
   });
 
   await recordAuthAudit({
