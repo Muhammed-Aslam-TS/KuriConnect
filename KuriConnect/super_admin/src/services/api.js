@@ -175,6 +175,7 @@ export const adminApi = {
     apiRequest(`/admin/plans/${planId}`, {
       method: 'DELETE',
     }),
+  listPayments: () => apiRequest('/admin/payments'),
   listAuditLogs: (params = {}) => {
     const qs = new URLSearchParams(params).toString();
     return apiRequest(`/admin/audit-logs${qs ? `?${qs}` : ''}`);

@@ -188,17 +188,55 @@ class _SchemeDetailScreenState extends State<SchemeDetailScreen>
                 ),
                 trailing: rec.paymentStatus == 'PAID'
                     ? const StatusBadge(value: 'PAID')
-                    : OutlinedButton(
-                        onPressed: () async {
-                          await context.read<HostProvider>().recordInstallment(
-                                widget.scheme.id,
-                                memberId: rec.memberId,
-                                cycleNumber: _selectedCycle,
-                                amountPaid: double.tryParse(rec.amountDue) ?? 0,
-                              );
-                          await _loadData();
-                        },
-                        child: const Text('Mark Paid'),
+                    : Wrap(
+                        spacing: 6,
+                        children: [
+                          ElevatedButton(
+                            onPressed: () async {
+                              try {
+                                await context
+                                    .read<HostProvider>()
+                                    .payInstallmentViaRazorpay(
+                                      widget.scheme.id,
+                                      memberId: rec.memberId,
+                                      cycleNumber: _selectedCycle,
+                                    );
+                                await _loadData();
+                              } catch (e) {
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(e.toString())),
+                                  );
+                                }
+                              }
+                            },
+                            style: ElevatedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                            ),
+                            child: const Text('Razorpay', style: TextStyle(fontSize: 12)),
+                          ),
+                          OutlinedButton(
+                            onPressed: () async {
+                              await context.read<HostProvider>().recordInstallment(
+                                    widget.scheme.id,
+                                    memberId: rec.memberId,
+                                    cycleNumber: _selectedCycle,
+                                    amountPaid: double.tryParse(rec.amountDue) ?? 0,
+                                  );
+                              await _loadData();
+                            },
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                            ),
+                            child: const Text('Cash', style: TextStyle(fontSize: 12)),
+                          ),
+                        ],
                       ),
               ),
             ),

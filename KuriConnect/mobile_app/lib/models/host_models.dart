@@ -367,3 +367,43 @@ class HostSubscriptionSummary {
     );
   }
 }
+
+class PaymentTransactionModel {
+  final String id;
+  final String purpose;
+  final String status;
+  final String amount;
+  final String currency;
+  final String razorpayOrderId;
+  final String? razorpayPaymentId;
+  final String receipt;
+  final DateTime? createdAt;
+
+  PaymentTransactionModel({
+    required this.id,
+    required this.purpose,
+    required this.status,
+    required this.amount,
+    required this.currency,
+    required this.razorpayOrderId,
+    this.razorpayPaymentId,
+    required this.receipt,
+    this.createdAt,
+  });
+
+  factory PaymentTransactionModel.fromJson(Map<String, dynamic> json) {
+    return PaymentTransactionModel(
+      id: (json['_id'] ?? '').toString(),
+      purpose: (json['purpose'] ?? '').toString(),
+      status: (json['status'] ?? 'CREATED').toString(),
+      amount: (json['amount'] ?? '0.00').toString(),
+      currency: (json['currency'] ?? 'INR').toString(),
+      razorpayOrderId: (json['razorpayOrderId'] ?? '').toString(),
+      razorpayPaymentId: json['razorpayPaymentId']?.toString(),
+      receipt: (json['receipt'] ?? '').toString(),
+      createdAt: json['createdAt'] != null
+          ? DateTime.tryParse(json['createdAt'].toString())
+          : null,
+    );
+  }
+}

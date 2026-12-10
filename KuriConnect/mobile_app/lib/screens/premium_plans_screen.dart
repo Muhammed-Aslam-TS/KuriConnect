@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../config/app_theme.dart';
+import '../models/host_models.dart';
 import '../providers/host_provider.dart';
 
 class PremiumPlansScreen extends StatefulWidget {
@@ -13,13 +14,13 @@ class PremiumPlansScreen extends StatefulWidget {
 class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
   String? _busyPlanId;
 
-  Future<void> _activatePlan(String planId, String planName) async {
-    setState(() => _busyPlanId = planId);
+  Future<void> _activatePlan(PremiumPlanModel plan) async {
+    setState(() => _busyPlanId = plan.id);
     try {
-      await context.read<HostProvider>().subscribeToPlan(planId);
+      await context.read<HostProvider>().payAndSubscribePlan(plan);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Subscribed to $planName plan!')),
+          SnackBar(content: Text('Subscribed to ${plan.name} plan!')),
         );
       }
     } catch (e) {
@@ -277,11 +278,14 @@ class _PremiumPlansScreenState extends State<PremiumPlansScreen> {
                                     label: const Text('Current Active Plan'),
                                   )
                                 : ElevatedButton(
-                                    onPressed: isBusy
-                                        ? null
-                                        : () => _activatePlan(plan.id, plan.name),
+                                    onPressed:
+                                        isBusy ? null : () => _activatePlan(plan),
                                     child: Text(
-                                      isBusy ? 'Activating...' : 'Switch to ${plan.name}',
+                                      isBusy
+                                          ? 'Processing...'
+                                          : (double.tryParse(plan.price) ?? 0) > 0
+                                              ? 'Pay ₹${plan.price} · ${plan.name}'
+                                              : 'Switch to ${plan.name}',
                                     ),
                                   ),
                           ),

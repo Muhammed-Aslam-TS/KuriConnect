@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   AUCTION_TIEBREAK_MODES,
   CANCELLATION_REASON_CODES,
+  PAYMENT_PURPOSES,
   PRIZE_FORMULAS,
   ROLES,
   SCHEME_MODES,
@@ -10,6 +11,7 @@ import {
 } from '../config/constants.js';
 import * as hostController from '../controllers/hostController.js';
 import * as luckyDrawController from '../controllers/luckyDrawController.js';
+import * as paymentController from '../controllers/paymentController.js';
 import { authenticateJWT, requireRole, requireVerifiedHost } from '../middleware/auth.js';
 import { validateRequest } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -36,6 +38,54 @@ router.post(
       }),
   }),
   asyncHandler(hostController.subscribePlan)
+);
+
+// Razorpay Payment Order, Verification & History
+router.get('/payments', asyncHandler(paymentController.listHostPayments));
+
+router.post(
+  '/payments/razorpay/create-order',
+  validateRequest({
+    body: z
+      .object({
+        purpose: z.enum(Object.values(PAYMENT_PURPOSES)),
+        planId: objectIdSchema.optional(),
+        planCode: z.string().trim().min(2).max(40).optional(),
+        schemeId: objectIdSchema.optional(),
+        memberId: objectIdSchema.optional(),
+        cycleNumber: z.coerce.number().int().min(1).optional(),
+      })
+      .superRefine((data, ctx) => {
+        if (data.purpose === PAYMENT_PURPOSES.PLAN_SUBSCRIPTION) {
+          if (!data.planId && !data.planCode) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: 'planId or planCode is required for PLAN_SUBSCRIPTION',
+            });
+          }
+        } else if (data.purpose === PAYMENT_PURPOSES.INSTALLMENT_PAYMENT) {
+          if (!data.schemeId || !data.memberId || !data.cycleNumber) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: 'schemeId, memberId, and cycleNumber are required for INSTALLMENT_PAYMENT',
+            });
+          }
+        }
+      }),
+  }),
+  asyncHandler(paymentController.createOrder)
+);
+
+router.post(
+  '/payments/razorpay/verify',
+  validateRequest({
+    body: z.object({
+      razorpayOrderId: z.string().trim().min(5).max(120),
+      razorpayPaymentId: z.string().trim().min(5).max(120),
+      razorpaySignature: z.string().trim().min(16).max(256),
+    }),
+  }),
+  asyncHandler(paymentController.verifyPayment)
 );
 
 router.get(

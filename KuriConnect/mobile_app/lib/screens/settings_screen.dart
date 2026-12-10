@@ -5,6 +5,7 @@ import '../providers/auth_provider.dart';
 import '../providers/host_provider.dart';
 import '../providers/theme_provider.dart';
 import '../widgets/status_badge.dart';
+import 'payment_history_screen.dart';
 import 'premium_plans_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -228,6 +229,21 @@ class SettingsScreen extends StatelessWidget {
           ),
 
         const SizedBox(height: 6),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.receipt_long_outlined, color: KuriColors.primaryGreen),
+            title: const Text(
+              'Razorpay Payment History',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            subtitle: const Text('View plan & installment payment transactions'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const PaymentHistoryScreen()),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
         Card(
           child: SwitchListTile(
             title: const Text(

@@ -1,11 +1,16 @@
 import 'package:flutter/foundation.dart';
 import '../models/host_models.dart';
 import '../services/api_client.dart';
+import '../services/razorpay_checkout_service.dart';
 
 class HostProvider extends ChangeNotifier {
   final ApiClient apiClient;
+  final RazorpayGateway razorpayGateway;
 
-  HostProvider({required this.apiClient});
+  HostProvider({
+    required this.apiClient,
+    RazorpayGateway? razorpayGateway,
+  }) : razorpayGateway = razorpayGateway ?? DefaultRazorpayGateway();
 
   bool _loading = false;
   String? _error;
@@ -76,6 +81,79 @@ class HostProvider extends ChangeNotifier {
       _subscriptionSummary = HostSubscriptionSummary.fromJson(data);
     }
     await loadDashboardAndSchemes();
+  }
+
+  /// Handles free plan activation directly, or Razorpay Order -> Checkout -> Verify for paid plans.
+  Future<void> payAndSubscribePlan(PremiumPlanModel plan) async {
+    final price = double.tryParse(plan.price) ?? 0.0;
+    if (price <= 0) {
+      await subscribeToPlan(plan.id);
+      return;
+    }
+
+    final orderRes = await apiClient.request(
+      '/host/payments/razorpay/create-order',
+      method: 'POST',
+      body: {
+        'purpose': 'PLAN_SUBSCRIPTION',
+        'planId': plan.id,
+      },
+    );
+    final orderPayload = RazorpayOrderPayload.fromJson(
+      orderRes['data'] as Map<String, dynamic>,
+    );
+    final checkoutResult = await razorpayGateway.openCheckout(orderPayload);
+
+    await apiClient.request(
+      '/host/payments/razorpay/verify',
+      method: 'POST',
+      body: {
+        'razorpayOrderId': checkoutResult.orderId,
+        'razorpayPaymentId': checkoutResult.paymentId,
+        'razorpaySignature': checkoutResult.signature,
+      },
+    );
+    await loadDashboardAndSchemes();
+  }
+
+  Future<void> payInstallmentViaRazorpay(
+    String schemeId, {
+    required String memberId,
+    required int cycleNumber,
+  }) async {
+    final orderRes = await apiClient.request(
+      '/host/payments/razorpay/create-order',
+      method: 'POST',
+      body: {
+        'purpose': 'INSTALLMENT_PAYMENT',
+        'schemeId': schemeId,
+        'memberId': memberId,
+        'cycleNumber': cycleNumber,
+      },
+    );
+    final orderPayload = RazorpayOrderPayload.fromJson(
+      orderRes['data'] as Map<String, dynamic>,
+    );
+    final checkoutResult = await razorpayGateway.openCheckout(orderPayload);
+
+    await apiClient.request(
+      '/host/payments/razorpay/verify',
+      method: 'POST',
+      body: {
+        'razorpayOrderId': checkoutResult.orderId,
+        'razorpayPaymentId': checkoutResult.paymentId,
+        'razorpaySignature': checkoutResult.signature,
+      },
+    );
+    await loadDashboardAndSchemes();
+  }
+
+  Future<List<PaymentTransactionModel>> fetchPayments() async {
+    final res = await apiClient.request('/host/payments');
+    final list = (res['data']['payments'] as List<dynamic>?) ?? [];
+    return list
+        .map((e) => PaymentTransactionModel.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   Future<void> createScheme(Map<String, dynamic> payload) async {

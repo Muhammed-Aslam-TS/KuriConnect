@@ -6,7 +6,9 @@ import {
   SCHEME_STATUS,
 } from '../config/constants.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { getEnv } from '../config/env.js';
 import { PremiumPlan, Scheme, User } from '../models/index.js';
+import { decimalToString } from '../utils/decimal.js';
 import { recordAuthAudit } from './auditService.js';
 
 export function computePlanExpiry(billingCycle, fromDate = new Date()) {
@@ -167,11 +169,31 @@ export async function assertPdfReportFeatureAllowed(hostId) {
   return summary;
 }
 
-export async function subscribeHostToPlan(hostId, { planId, planCode }, req = null) {
+export async function subscribeHostToPlan(
+  hostId,
+  { planId, planCode },
+  req = null,
+  { fromVerifiedGateway = false } = {}
+) {
   const query = planId ? { _id: planId, isActive: true } : { planCode: planCode?.toUpperCase(), isActive: true };
   const plan = await PremiumPlan.findOne(query);
   if (!plan) {
     throw new AppError('Active premium plan not found', 404, ERROR_CODES.NOT_FOUND);
+  }
+
+  const env = getEnv();
+  const priceNum = Number(decimalToString(plan.price) || 0);
+  if (
+    priceNum > 0 &&
+    env.RAZORPAY_KEY_ID &&
+    env.RAZORPAY_KEY_SECRET &&
+    !fromVerifiedGateway
+  ) {
+    throw new AppError(
+      'Paid plans require Razorpay checkout and signature verification.',
+      400,
+      ERROR_CODES.VALIDATION_ERROR
+    );
   }
 
   const user = await User.findById(hostId);

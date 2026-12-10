@@ -1,6 +1,7 @@
 import {
   Activity,
   Building2,
+  CreditCard,
   Crown,
   FileCheck2,
   Landmark,
@@ -22,6 +23,7 @@ import { useTheme } from '../context/ThemeContext.jsx';
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/plans', label: 'Premium Plans', icon: Crown },
+  { to: '/payments', label: 'Payments (View)', icon: CreditCard },
   { to: '/hosts', label: 'Chitty Hosts (View)', icon: Building2 },
   { to: '/schemes', label: 'Schemes (View)', icon: FileCheck2 },
   { to: '/draws', label: 'Lucky Draws (View)', icon: Sparkles },

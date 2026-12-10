@@ -8,10 +8,25 @@ import 'package:kuriconnect_host/providers/host_provider.dart';
 import 'package:kuriconnect_host/screens/premium_plans_screen.dart';
 import 'package:kuriconnect_host/screens/schemes_screen.dart';
 import 'package:kuriconnect_host/services/api_client.dart';
+import 'package:kuriconnect_host/services/razorpay_checkout_service.dart';
 import 'package:kuriconnect_host/utils/validators.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class FakeRazorpayGateway implements RazorpayGateway {
+  RazorpayOrderPayload? lastOrder;
+
+  @override
+  Future<RazorpaySuccessResult> openCheckout(RazorpayOrderPayload order) async {
+    lastOrder = order;
+    return RazorpaySuccessResult(
+      orderId: order.orderId,
+      paymentId: 'pay_FakeFlutter_999',
+      signature: 'fake_hmac_sig_999',
+    );
+  }
+}
 
 void main() {
   test('AuthFormValidators validates login and registration fields strictly', () {
@@ -307,29 +322,29 @@ void main() {
           200,
         );
       }
-      if (req.url.path.endsWith('/host/plans/subscribe')) {
+      if (req.url.path.endsWith('/host/payments/razorpay/create-order')) {
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {
+              'keyId': 'rzp_test_flutter',
+              'orderId': 'order_Flutter_999',
+              'amountPaise': 99900,
+              'currency': 'INR',
+              'description': 'Growth Pro',
+              'prefill': {'name': 'Host', 'email': 'host@kc.local', 'contact': '+919000000000'},
+            },
+          }),
+          201,
+        );
+      }
+      if (req.url.path.endsWith('/host/payments/razorpay/verify')) {
         activeCode = 'GROWTH_PRO';
         return http.Response(
           jsonEncode({
             'success': true,
             'data': {
-              'hasPlan': true,
-              'plan': {
-                '_id': 'p2',
-                'planCode': 'GROWTH_PRO',
-                'name': 'Growth Pro',
-                'price': '999.00',
-                'billingCycle': 'MONTHLY',
-                'maxActiveSchemes': 25,
-                'maxMembersPerScheme': 200,
-              },
-              'usage': {
-                'activeSchemesCount': 2,
-                'maxActiveSchemes': 25,
-                'maxMembersPerScheme': 200,
-                'luckyDrawEnabled': true,
-                'pdfReportsEnabled': true,
-              },
+              'transaction': {'_id': 'tx1', 'status': 'PAID'},
             },
           }),
           200,
@@ -338,7 +353,11 @@ void main() {
       return http.Response('{}', 404);
     });
 
-    final hostProvider = HostProvider(apiClient: ApiClient(httpClient: mockHttp));
+    final fakeGateway = FakeRazorpayGateway();
+    final hostProvider = HostProvider(
+      apiClient: ApiClient(httpClient: mockHttp),
+      razorpayGateway: fakeGateway,
+    );
     await hostProvider.loadDashboardAndSchemes();
 
     await tester.pumpWidget(
@@ -353,13 +372,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Active Schemes Used: 2 / 3'), findsOneWidget);
-    expect(find.text('Switch to Growth Pro'), findsOneWidget);
+    expect(find.text('Pay ₹999.00 · Growth Pro'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Switch to Growth Pro'));
+    await tester.ensureVisible(find.text('Pay ₹999.00 · Growth Pro'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Switch to Growth Pro'));
+    await tester.tap(find.text('Pay ₹999.00 · Growth Pro'));
     await tester.pumpAndSettle();
 
+    expect(fakeGateway.lastOrder?.orderId, 'order_Flutter_999');
+    expect(fakeGateway.lastOrder?.amountPaise, 99900);
     expect(hostProvider.subscriptionSummary?.plan?.planCode, 'GROWTH_PRO');
     await tester.drag(find.byType(ListView), const Offset(0, 500));
     await tester.pumpAndSettle();

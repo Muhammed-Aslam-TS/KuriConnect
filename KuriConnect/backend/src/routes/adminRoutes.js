@@ -11,6 +11,7 @@ import {
 } from '../config/constants.js';
 import * as adminController from '../controllers/adminController.js';
 import * as luckyDrawController from '../controllers/luckyDrawController.js';
+import * as paymentController from '../controllers/paymentController.js';
 import { authenticateJWT, requireRole } from '../middleware/auth.js';
 import { validateRequest } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -89,6 +90,8 @@ router.get(
   }),
   asyncHandler(adminController.listAuditLogs)
 );
+
+router.get('/payments', asyncHandler(paymentController.listAdminPayments));
 
 // Premium Plans Management (Full CRUD for Super Admin)
 const planBaseSchema = {
